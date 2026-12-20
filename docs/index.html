@@ -1,0 +1,1320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>PostureGuard — One-Click Browser Posture &amp; Screen-Time Tracker</title>
+  <meta name="description" content="100% local in-browser Edge-CV posture and screen-time tracker using MediaPipe Pose WebAssembly, soft chimes, edge vignette alerts, and Chart.js analytics." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <style>
+    :root {
+      --bg: #f4f6f8;
+      --surface: #ffffff;
+      --surface-subtle: #f9fafb;
+      --border: #e4e7ec;
+      --text: #101828;
+      --text-secondary: #475467;
+      --text-muted: #667085;
+      --green: #16a34a;
+      --amber: #d97706;
+      --red: #dc2626;
+      --cyan: #0891b2;
+      --gray: #667085;
+      --gray-soft: #f2f4f7;
+      --radius: 14px;
+      --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.06);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; min-height: 100%; }
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* In-tab soft screen-edge vignette glow */
+    #edgeVignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9999;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+    }
+    #edgeVignette.active-amber {
+      box-shadow: inset 0 0 64px 18px rgba(245, 158, 11, 0.65);
+      animation: vigPulse 1.9s ease-in-out infinite;
+    }
+    #edgeVignette.active-red {
+      box-shadow: inset 0 0 74px 22px rgba(239, 68, 68, 0.72);
+      animation: vigPulse 1.2s ease-in-out infinite;
+    }
+    #edgeVignette.active-cyan {
+      box-shadow: inset 0 0 64px 18px rgba(34, 211, 238, 0.58);
+      animation: vigPulse 2.4s ease-in-out infinite;
+    }
+    @keyframes vigPulse {
+      0%, 100% { opacity: 0.42; }
+      50% { opacity: 0.96; }
+    }
+
+    /* Dashboard view */
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px 20px 56px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: #101828;
+      color: #ffffff;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    h1 { font-size: 1.22rem; font-weight: 700; letter-spacing: -0.02em; margin: 0; line-height: 1.2; }
+    .subtitle { font-size: 0.8rem; color: var(--text-muted); margin-top: 2px; }
+    .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+      font-size: 0.83rem;
+      font-weight: 500;
+      padding: 8px 13px;
+      border-radius: 9px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+    }
+    .btn:hover { background: var(--surface-subtle); border-color: #d0d5dd; }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary { background: #101828; color: #ffffff; border-color: #101828; }
+    .btn-primary:hover { background: #1d2939; border-color: #1d2939; }
+    .btn-danger { background: #fef3f2; color: #b42318; border-color: #fecdca; }
+    .btn-danger:hover { background: #fee4e2; }
+    .btn-sm { padding: 5px 10px; font-size: 0.77rem; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 18px 20px;
+    }
+
+    /* Status banner */
+    .status-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .status-left { display: flex; align-items: center; gap: 14px; min-width: 240px; }
+    .status-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--gray); flex-shrink: 0; }
+    .status-dot.green { background: var(--green); }
+    .status-dot.amber { background: var(--amber); }
+    .status-dot.red { background: var(--red); }
+    .status-dot.cyan { background: var(--cyan); }
+    .status-title { font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; }
+    .status-detail { font-size: 0.83rem; color: var(--text-secondary); }
+    .status-progress-wrap { width: 250px; max-width: 100%; }
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .progress-track { height: 7px; background: var(--gray-soft); border-radius: 99px; overflow: hidden; }
+    .progress-fill { height: 100%; width: 0%; background: var(--green); border-radius: 99px; transition: width 0.3s ease, background 0.25s ease; }
+
+    /* Demo strip */
+    .demo-strip {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin-bottom: 18px;
+      font-size: 0.82rem;
+      color: #92400e;
+    }
+    .demo-strip.show { display: flex; }
+    .demo-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    /* Main top split: camera + KPIs */
+    .top-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .camera-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .card-label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .cam-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #101828;
+      border-radius: 11px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #d0d5dd;
+    }
+    .cam-stage video,
+    .cam-stage canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+    .cam-stage.privacy video { opacity: 0; }
+    .cam-placeholder {
+      position: relative;
+      z-index: 2;
+      text-align: center;
+      padding: 20px;
+      max-width: 34ch;
+    }
+    .cam-placeholder p { margin: 8px 0 14px; font-size: 0.85rem; color: #98a2b3; }
+    .cam-stage.running .cam-placeholder { display: none; }
+
+    .metrics-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .metric-cell {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+    .m-name { font-size: 0.69rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
+    .m-val { font-size: 0.92rem; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 1px; }
+    .m-base { font-size: 0.7rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+    .kpi-stack { display: flex; flex-direction: column; gap: 14px; }
+    .kpi-score-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 10px; }
+    .kpi-value {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+      margin-top: 8px;
+    }
+    .kpi-score-row .kpi-value { margin-top: 0; }
+    .kpi-sub { font-size: 0.8rem; color: var(--text-secondary); margin-top: 6px; font-variant-numeric: tabular-nums; }
+    .mini-breakdown {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 0.77rem;
+      color: var(--text-muted);
+      margin-top: 10px;
+      font-variant-numeric: tabular-nums;
+    }
+    .mini-breakdown strong { color: var(--text-secondary); }
+    .ring-svg { width: 64px; height: 64px; flex-shrink: 0; transform: rotate(-90deg); }
+    .ring-bg { fill: none; stroke: var(--gray-soft); stroke-width: 7; }
+    .ring-fg { fill: none; stroke: var(--green); stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset 0.4s ease, stroke 0.25s ease; }
+
+    /* Chart */
+    .chart-header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .chart-title { font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+    .chart-meta { font-size: 0.8rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .chart-wrap { position: relative; height: 270px; width: 100%; }
+
+    .desktop-note {
+      margin-top: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .desktop-note p { margin: 4px 0 0; font-size: 0.82rem; color: var(--text-secondary); max-width: 68ch; }
+
+    /* Full-screen dark-mode Live Indicator View */
+    #liveView {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 500;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(20px, env(safe-area-inset-top)) 24px max(26px, env(safe-area-inset-bottom));
+      color: #f3f4f6;
+      background: #0b0e13;
+      transition: background-color 0.45s ease;
+    }
+    body.mode-live { overflow: hidden; }
+    body.mode-live #dashboardView { display: none; }
+    body.mode-live #liveView { display: flex; }
+
+    #liveView[data-color="green"] { background: radial-gradient(circle at 50% 40%, rgba(34, 197, 94, 0.18), #061710 68%); }
+    #liveView[data-color="amber"] { background: radial-gradient(circle at 50% 40%, rgba(245, 158, 11, 0.20), #1c1304 68%); }
+    #liveView[data-color="red"] { background: radial-gradient(circle at 50% 40%, rgba(239, 68, 68, 0.22), #220909 68%); }
+    #liveView[data-color="cyan"] { background: radial-gradient(circle at 50% 40%, rgba(34, 211, 238, 0.18), #061a20 68%); }
+    #liveView[data-color="gray"] { background: radial-gradient(circle at 50% 40%, rgba(107, 114, 128, 0.16), #0c0f14 68%); }
+
+    .live-top { display: flex; align-items: center; justify-content: space-between; font-size: 0.88rem; color: rgba(243, 244, 246, 0.7); }
+    .live-back {
+      appearance: none;
+      background: transparent;
+      color: rgba(243, 244, 246, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 9px;
+      padding: 7px 12px;
+      font: inherit;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+    .live-center { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 18px; }
+    .live-orb {
+      width: clamp(96px, 22vw, 138px);
+      height: clamp(96px, 22vw, 138px);
+      border-radius: 50%;
+      background: #6b7280;
+      box-shadow: 0 0 0 18px rgba(107, 114, 128, 0.18);
+      transition: background 0.35s ease, box-shadow 0.35s ease;
+    }
+    #liveView[data-color="green"] .live-orb { background: #22c55e; box-shadow: 0 0 0 18px rgba(34, 197, 94, 0.18); }
+    #liveView[data-color="amber"] .live-orb { background: #f59e0b; box-shadow: 0 0 0 18px rgba(245, 158, 11, 0.20); }
+    #liveView[data-color="red"] .live-orb { background: #ef4444; box-shadow: 0 0 0 18px rgba(239, 68, 68, 0.22); }
+    #liveView[data-color="cyan"] .live-orb { background: #22d3ee; box-shadow: 0 0 0 18px rgba(34, 211, 238, 0.20); }
+    #liveView[data-alert="true"] .live-orb { animation: orbPulse 1.5s ease-in-out infinite; }
+    @keyframes orbPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+
+    .live-state { font-size: clamp(2.2rem, 9vw, 3.8rem); font-weight: 700; letter-spacing: -0.03em; margin: 0; line-height: 1.05; }
+    .live-timer { font-size: clamp(3rem, 13vw, 5.2rem); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.04em; line-height: 1; }
+    .live-hint { font-size: 1rem; color: rgba(243, 244, 246, 0.68); max-width: 34ch; margin: 0; }
+    .live-footer { width: 100%; max-width: 420px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .live-eye-top { display: flex; justify-content: space-between; font-size: 0.82rem; color: rgba(243, 244, 246, 0.65); font-variant-numeric: tabular-nums; }
+    .live-track { height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+    .live-fill { height: 100%; width: 0%; border-radius: 99px; background: #22d3ee; transition: width 0.35s ease; }
+    .live-snooze {
+      appearance: none;
+      width: 100%;
+      padding: 16px 22px;
+      border-radius: 15px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      font: inherit;
+      font-size: 1.05rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .live-snooze:active { transform: scale(0.985); }
+
+    @media (max-width: 860px) {
+      .top-grid { grid-template-columns: 1fr; }
+      .container { padding: 16px 14px 44px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="edgeVignette" aria-hidden="true"></div>
+
+  <!-- DASHBOARD VIEW -->
+  <main id="dashboardView" class="container">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="7" r="3.5" />
+            <path d="M5 20a7 7 0 0 1 14 0" />
+          </svg>
+        </div>
+        <div>
+          <h1>PostureGuard</h1>
+          <div class="subtitle">Runs 100% locally in your browser — webcam video never leaves your device</div>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary" id="startCamBtn" type="button">Start Camera</button>
+        <button class="btn" id="demoBtn" type="button">Try Demo Mode</button>
+        <button class="btn" id="pauseBtn" type="button" disabled>Pause</button>
+        <button class="btn" id="recalBtn" type="button" disabled>Recalibrate</button>
+        <button class="btn" id="audioToggleBtn" type="button" title="Toggle soft chime">Sound: On</button>
+        <button class="btn" id="openLiveBtn" type="button">Live Indicator</button>
+      </div>
+    </header>
+
+    <section class="card status-banner" aria-live="polite">
+      <div class="status-left">
+        <div class="status-dot gray" id="statusDot"></div>
+        <div>
+          <div class="status-title" id="statusTitle">Ready to track</div>
+          <div class="status-detail" id="statusDetail">Click “Start Camera” for live MediaPipe posture tracking, or “Try Demo Mode” to test alerts right away.</div>
+        </div>
+      </div>
+      <div class="status-progress-wrap" id="bannerProgressWrap" style="display: none;">
+        <div class="progress-label">
+          <span id="bannerProgressLabel">Debounce</span>
+          <span id="bannerProgressValue">0s / 15s</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="bannerProgressFill"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="demo-strip" id="demoStrip">
+      <span><strong>Demo Mode active</strong> — simulate posture states or instant alerts without a webcam:</span>
+      <div class="demo-btns">
+        <button class="btn btn-sm" type="button" data-sim="GOOD">Good</button>
+        <button class="btn btn-sm" type="button" data-sim="SLOUCH">Slouch</button>
+        <button class="btn btn-sm" type="button" data-sim="TOO_CLOSE">Too Close</button>
+        <button class="btn btn-sm" type="button" data-sim="AWAY">Away</button>
+        <button class="btn btn-sm" type="button" id="simAlertNowBtn">Trigger 15s Alert</button>
+        <button class="btn btn-sm" type="button" id="simEyeBreakBtn">Trigger Eye Break</button>
+      </div>
+    </section>
+
+    <section class="top-grid">
+      <article class="card">
+        <div class="camera-header">
+          <span class="card-label">Live Edge-CV Preview (~4 FPS)</span>
+          <div style="display:flex; gap:6px;">
+            <button class="btn btn-sm" id="privacyBtn" type="button">Hide Video</button>
+            <button class="btn btn-sm" id="snoozeBtn" type="button">Snooze 5m</button>
+          </div>
+        </div>
+        <div class="cam-stage" id="camStage">
+          <video id="webcamVideo" playsinline muted autoplay></video>
+          <canvas id="poseCanvas" width="640" height="480"></canvas>
+          <div class="cam-placeholder" id="camPlaceholder">
+            <strong style="font-size:0.98rem; color:#f9fafb;">No camera running</strong>
+            <p>MediaPipe Pose Lite loads directly in your browser using WebAssembly. All frames stay strictly on your device.</p>
+            <button class="btn btn-primary" id="startCamBtnInner" type="button">Enable Webcam</button>
+          </div>
+        </div>
+        <div class="metrics-row">
+          <div class="metric-cell">
+            <div class="m-name">Shoulder W</div>
+            <div class="m-val" id="mWidth">—</div>
+            <div class="m-base" id="bWidth">Base: —</div>
+          </div>
+          <div class="metric-cell">
+            <div class="m-name">Ear/Shld Ratio</div>
+            <div class="m-val" id="mRatio">—</div>
+            <div class="m-base" id="bRatio">Base: —</div>
+          </div>
+          <div class="metric-cell">
+            <div class="m-name">Tilt (deg)</div>
+            <div class="m-val" id="mTilt">—</div>
+            <div class="m-base" id="bTilt">Base: —</div>
+          </div>
+        </div>
+      </article>
+
+      <div class="kpi-stack">
+        <article class="card">
+          <div class="card-label">
+            <span>Daily Posture Score</span>
+            <span id="todayDateLabel"></span>
+          </div>
+          <div class="kpi-score-row">
+            <div>
+              <div class="kpi-value" id="scoreValue">100.0%</div>
+              <div class="kpi-sub" id="activeTimeLabel">0s tracked today</div>
+            </div>
+            <svg class="ring-svg" viewBox="0 0 72 72" aria-hidden="true">
+              <circle class="ring-bg" cx="36" cy="36" r="29"></circle>
+              <circle class="ring-fg" id="scoreRing" cx="36" cy="36" r="29" stroke-dasharray="182.21" stroke-dashoffset="0"></circle>
+            </svg>
+          </div>
+          <div class="mini-breakdown">
+            <span>Good: <strong id="goodTimeVal">0s</strong></span>
+            <span>Slouch: <strong id="slouchTimeVal">0s</strong></span>
+            <span>Too close: <strong id="closeTimeVal">0s</strong></span>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-label">
+            <span>Good-Posture Streak</span>
+            <span id="streakBadge">Idle</span>
+          </div>
+          <div class="kpi-value" id="streakValue">0m 00s</div>
+          <div class="kpi-sub">Continuous upright posture right now.</div>
+        </article>
+
+        <article class="card">
+          <div class="card-label">
+            <span>Eye-Break Countdown</span>
+            <button class="btn btn-sm" id="resetBreakBtn" type="button">Reset</button>
+          </div>
+          <div class="kpi-value" id="eyeBreakValue">45:00</div>
+          <div class="progress-track" style="margin-top: 10px;">
+            <div class="progress-fill" id="eyeBreakFill" style="background: #0891b2;"></div>
+          </div>
+          <div class="kpi-sub" id="eyeBreakSub">20-20-20 rule — resets if away 20s+.</div>
+        </article>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="chart-header">
+        <div>
+          <h2 class="chart-title">Hourly Poor-Posture Events</h2>
+          <div class="chart-meta">Saved locally in your browser (localStorage) — SLOUCH and TOO CLOSE episodes</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <span class="chart-meta" id="chartTotalsLabel">0 slouch · 0 too close</span>
+          <button class="btn btn-sm" id="clearDataBtn" type="button">Clear Today</button>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="hourlyChart"></canvas>
+      </div>
+    </section>
+
+    <section class="card desktop-note">
+      <div>
+        <strong style="font-size:0.92rem;">Want the full Windows 11 system tray, global overlay &amp; phone Wi-Fi sync?</strong>
+        <p>This web app gives you instant one-click tracking right inside your browser. For alerts floating over VS Code/Word, a dynamic tray icon, and SQLite logging, grab the Windows 11 desktop bundle and run <code>setup_and_run.bat</code>.</p>
+      </div>
+      <div class="actions">
+        <a class="btn" href="https://github.com/sandeshnaik081-alt/postureguard" target="_blank" rel="noopener">GitHub Repo</a>
+        <a class="btn btn-primary" href="https://github.com/sandeshnaik081-alt/postureguard/archive/refs/heads/main.zip">Download Windows ZIP</a>
+      </div>
+    </section>
+  </main>
+
+  <!-- FULL-SCREEN DARK-MODE LIVE INDICATOR VIEW -->
+  <section id="liveView" data-color="gray" data-alert="false" aria-label="Full-screen live desk indicator">
+    <div class="live-top">
+      <span>PostureGuard Live</span>
+      <button class="live-back" id="closeLiveBtn" type="button">Dashboard</button>
+    </div>
+    <div class="live-center" aria-live="polite">
+      <div class="live-orb" aria-hidden="true"></div>
+      <h2 class="live-state" id="liveStateLabel">READY</h2>
+      <div class="live-timer" id="liveMainTimer">00:00</div>
+      <p class="live-hint" id="liveHintText">Start the camera or Demo Mode from the dashboard.</p>
+    </div>
+    <div class="live-footer">
+      <div class="live-eye-top">
+        <span id="liveEyeLabel">Next eye break</span>
+        <span id="liveEyeClock">45:00</span>
+      </div>
+      <div class="live-track"><div class="live-fill" id="liveEyeFill"></div></div>
+      <button class="live-snooze" id="liveSnoozeBtn" type="button">Snooze (5 min)</button>
+    </div>
+  </section>
+
+  <script type="module">
+    const CFG = {
+      targetIntervalMs: 250,          // ~4 FPS inference
+      calibrationDurationMs: 3000,    // 3s median baseline
+      minCalibrationSamples: 5,
+      minVisibility: 0.55,
+      tooCloseShoulderRatio: 1.22,
+      slouchEarRatioFactor: 0.82,
+      maxShoulderTiltDeltaDeg: 10.0,
+      debounceSec: 15,
+      awayResetSec: 20,
+      eyeBreakIntervalSec: 45 * 60,
+      audioCooldownMs: 45000,
+      eyeBreakAudioCooldownMs: 180000,
+      minEventDurationSec: 2.0,
+      ringCircumference: 2 * Math.PI * 29,
+    };
+
+    const MEDIAPIPE_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304";
+    const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+    const TODAY_KEY = () => `postureguard_events_${new Date().toISOString().slice(0, 10)}`;
+
+    // --- State ---
+    let mode = "idle"; // "idle" | "camera" | "demo"
+    let paused = false;
+    let soundEnabled = true;
+    let privacyHidden = false;
+    let snoozeUntilMs = 0;
+
+    let poseLandmarker = null;
+    let stream = null;
+    let loopTimer = null;
+    let demoState = "GOOD";
+
+    let calibrating = false;
+    let calSamples = [];
+    let calStartMs = null;
+    let baseline = null;
+    let lastMetrics = { shoulder_width: 0, ear_shoulder_ratio: 0, shoulder_tilt_deg: 0 };
+
+    let currentState = "AWAY";
+    let poorPostureSec = 0;
+    let awayDurationSec = 0;
+    let screenTimeSec = 0;
+    let goodStreakSec = 0;
+    let alertActive = false;
+    let prevAlertActive = false;
+    let eyeBreakDue = false;
+    let prevEyeBreakDue = false;
+    let lastTickMs = performance.now();
+    let cameraError = null;
+
+    // Active episode for localStorage persistence
+    let activeEpisode = null; // { id, hour, state, durationSec, startedAt }
+    let eventsToday = loadEvents();
+    let lastFlushMs = 0;
+    let hourlyChart = null;
+    let wakeLock = null;
+
+    // Soft Web Audio chime synthesizer
+    let audioCtx = null;
+    const lastChimeMs = { posture: -1e9, eye_break: -1e9 };
+
+    function playChime(type) {
+      if (!soundEnabled) return;
+      const now = performance.now();
+      const cd = type === "eye_break" ? CFG.eyeBreakAudioCooldownMs : CFG.audioCooldownMs;
+      if (now - lastChimeMs[type] < cd) return;
+      lastChimeMs[type] = now;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const freqs = type === "eye_break" ? [440, 554.37, 659.25] : [523.25, 392.0];
+        const t0 = audioCtx.currentTime;
+        freqs.forEach((f, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.value = f;
+          const start = t0 + idx * 0.24;
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.exponentialRampToValueAtTime(0.11, start + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.26);
+          osc.connect(gain).connect(audioCtx.destination);
+          osc.start(start);
+          osc.stop(start + 0.28);
+        });
+      } catch (_e) {}
+    }
+
+    function loadEvents() {
+      try {
+        const raw = localStorage.getItem(TODAY_KEY());
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (_e) {
+        return [];
+      }
+    }
+
+    function saveEvents() {
+      try {
+        localStorage.setItem(TODAY_KEY(), JSON.stringify(eventsToday.slice(-2000)));
+      } catch (_e) {}
+    }
+
+    function median(values) {
+      const s = [...values].sort((a, b) => a - b);
+      const mid = Math.floor(s.length / 2);
+      return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+    }
+
+    function fmtDuration(sec) {
+      sec = Math.max(0, Math.floor(sec || 0));
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`;
+      return `${m}m ${String(s).padStart(2, "0")}s`;
+    }
+
+    function fmtClock(sec) {
+      sec = Math.max(0, Math.ceil(sec || 0));
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    function fmtCompact(sec) {
+      sec = Math.max(0, Math.round(sec || 0));
+      if (sec < 60) return `${sec}s`;
+      const m = Math.floor(sec / 60);
+      if (m < 60) return `${m}m`;
+      return `${Math.floor(m / 60)}h ${m % 60}m`;
+    }
+
+    function getSnoozeRemaining() {
+      const rem = (snoozeUntilMs - performance.now()) / 1000;
+      if (rem <= 0) {
+        snoozeUntilMs = 0;
+        return 0;
+      }
+      return rem;
+    }
+
+    // --- Posture Geometry (matches core/vision.py) ---
+    function computeMetrics(landmarks, w, h) {
+      if (!landmarks || landmarks.length <= 12) return null;
+      const le = landmarks[7], re = landmarks[8], ls = landmarks[11], rs = landmarks[12];
+      const vis = (lm) => (typeof lm.visibility === "number" ? lm.visibility : 1.0);
+      if (vis(ls) < CFG.minVisibility || vis(rs) < CFG.minVisibility) return null;
+      const ears = [le, re].filter((e) => vis(e) >= CFG.minVisibility);
+      if (!ears.length) return null;
+
+      const aspect = h > 0 ? w / h : 4 / 3;
+      const dx = (rs.x - ls.x) * aspect;
+      const dy = rs.y - ls.y;
+      const shoulder_width = Math.hypot(dx, dy);
+      if (shoulder_width < 1e-4) return null;
+      const shoulderMidY = (ls.y + rs.y) * 0.5;
+      const earMidY = ears.reduce((acc, e) => acc + e.y, 0) / ears.length;
+      const ear_shoulder_ratio = (shoulderMidY - earMidY) / shoulder_width;
+      const shoulder_tilt_deg = Math.min(90, Math.abs((Math.atan2(Math.abs(dy), Math.max(Math.abs(dx), 1e-6)) * 180) / Math.PI));
+      return { shoulder_width, ear_shoulder_ratio, shoulder_tilt_deg };
+    }
+
+    function classify(metrics) {
+      if (!metrics || !baseline) return "AWAY";
+      if (metrics.shoulder_width > baseline.shoulder_width * CFG.tooCloseShoulderRatio) return "TOO_CLOSE";
+      const earDrop = metrics.ear_shoulder_ratio < baseline.ear_shoulder_ratio * CFG.slouchEarRatioFactor;
+      const tiltBad = Math.abs(metrics.shoulder_tilt_deg - baseline.shoulder_tilt_deg) > CFG.maxShoulderTiltDeltaDeg;
+      return (earDrop || tiltBad) ? "SLOUCH" : "GOOD";
+    }
+
+    function drawPoseOverlay(landmarks, colorHex) {
+      const canvas = document.getElementById("poseCanvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!landmarks || landmarks.length <= 12) return;
+      const w = canvas.width, h = canvas.height;
+      const le = landmarks[7], re = landmarks[8], ls = landmarks[11], rs = landmarks[12];
+      const shMidX = ((ls.x + rs.x) * 0.5) * w;
+      const shMidY = ((ls.y + rs.y) * 0.5) * h;
+      const earMidX = ((le.x + re.x) * 0.5) * w;
+      const earMidY = ((le.y + re.y) * 0.5) * h;
+
+      ctx.strokeStyle = colorHex;
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(ls.x * w, ls.y * h);
+      ctx.lineTo(rs.x * w, rs.y * h);
+      ctx.stroke();
+
+      ctx.setLineDash([6, 5]);
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(shMidX, shMidY);
+      ctx.lineTo(earMidX, earMidY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      [le, re, ls, rs].forEach((pt) => {
+        ctx.fillStyle = colorHex;
+        ctx.beginPath();
+        ctx.arc(pt.x * w, pt.y * h, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      });
+    }
+
+    // --- Episode Logging ---
+    function recordTickEpisode(state, dt, nowMs) {
+      if (!activeEpisode || activeEpisode.state !== state) {
+        if (activeEpisode) saveEvents();
+        activeEpisode = {
+          hour: new Date().getHours(),
+          state,
+          durationSec: dt,
+        };
+        eventsToday.push(activeEpisode);
+        lastFlushMs = nowMs;
+      } else {
+        activeEpisode.durationSec += dt;
+        if (nowMs - lastFlushMs >= 5000) {
+          saveEvents();
+          lastFlushMs = nowMs;
+        }
+      }
+    }
+
+    // --- Core tick update ---
+    function stepStateMachine(detectedState, dt, nowMs) {
+      if (paused || mode === "idle") return;
+
+      if (detectedState !== currentState) {
+        currentState = detectedState;
+      }
+      recordTickEpisode(currentState, dt, nowMs);
+
+      if (currentState === "AWAY") {
+        awayDurationSec += dt;
+        poorPostureSec = 0;
+        if (awayDurationSec >= CFG.awayResetSec) {
+          screenTimeSec = 0;
+          eyeBreakDue = false;
+          prevEyeBreakDue = false;
+        }
+      } else {
+        awayDurationSec = 0;
+        screenTimeSec += dt;
+        if (currentState === "GOOD") {
+          poorPostureSec = 0;
+          goodStreakSec += dt;
+        } else {
+          poorPostureSec += dt;
+          goodStreakSec = 0;
+        }
+      }
+
+      if (screenTimeSec >= CFG.eyeBreakIntervalSec) eyeBreakDue = true;
+
+      const snoozed = getSnoozeRemaining() > 0;
+      alertActive = poorPostureSec >= CFG.debounceSec && !snoozed;
+
+      if (alertActive && !prevAlertActive) playChime("posture");
+      prevAlertActive = alertActive;
+
+      if (eyeBreakDue && !prevEyeBreakDue && !snoozed) playChime("eye_break");
+      prevEyeBreakDue = eyeBreakDue && !snoozed;
+    }
+
+    // --- Camera / MediaPipe Initialization ---
+    async function loadPoseLandmarker() {
+      if (poseLandmarker) return poseLandmarker;
+      setStatusText("Loading MediaPipe Pose Lite...", "First load downloads ~6 MB WebAssembly model locally.");
+      const vision = await import(`${MEDIAPIPE_CDN}/vision_bundle.mjs`);
+      const fileset = await vision.FilesetResolver.forVisionTasks(`${MEDIAPIPE_CDN}/wasm`);
+      try {
+        poseLandmarker = await vision.PoseLandmarker.createFromOptions(fileset, {
+          baseOptions: { modelAssetPath: MODEL_URL, delegate: "GPU" },
+          runningMode: "VIDEO",
+          numPoses: 1,
+          minPoseDetectionConfidence: 0.5,
+          minPosePresenceConfidence: 0.5,
+          minTrackingConfidence: 0.5,
+        });
+      } catch (_gpuErr) {
+        poseLandmarker = await vision.PoseLandmarker.createFromOptions(fileset, {
+          baseOptions: { modelAssetPath: MODEL_URL, delegate: "CPU" },
+          runningMode: "VIDEO",
+          numPoses: 1,
+          minPoseDetectionConfidence: 0.5,
+          minPosePresenceConfidence: 0.5,
+          minTrackingConfidence: 0.5,
+        });
+      }
+      return poseLandmarker;
+    }
+
+    async function startCamera() {
+      stopAll(false);
+      cameraError = null;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        cameraError = "Webcam API unavailable in this browser. Try Chrome or Edge over HTTPS.";
+        renderUI();
+        return;
+      }
+      try {
+        setStatusText("Requesting webcam permission...", "Allow access to begin 100% local tracking.");
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
+          audio: false,
+        });
+        const video = document.getElementById("webcamVideo");
+        video.srcObject = stream;
+        await video.play();
+
+        await loadPoseLandmarker();
+
+        mode = "camera";
+        paused = false;
+        calibrating = true;
+        calSamples = [];
+        calStartMs = null;
+        baseline = null;
+        poorPostureSec = 0;
+        lastTickMs = performance.now();
+        document.getElementById("camStage").classList.add("running");
+        document.getElementById("demoStrip").classList.remove("show");
+        document.getElementById("pauseBtn").disabled = false;
+        document.getElementById("recalBtn").disabled = false;
+        document.getElementById("startCamBtn").textContent = "Stop Camera";
+        document.getElementById("demoBtn").textContent = "Try Demo Mode";
+
+        loopTimer = setInterval(runLoopTick, CFG.targetIntervalMs);
+        renderUI();
+      } catch (err) {
+        cameraError = err?.message || "Could not start camera or load MediaPipe.";
+        stopAll(false);
+        renderUI();
+      }
+    }
+
+    function startDemo() {
+      stopAll(false);
+      cameraError = null;
+      mode = "demo";
+      paused = false;
+      calibrating = false;
+      baseline = { shoulder_width: 0.342, ear_shoulder_ratio: 0.625, shoulder_tilt_deg: 2.1 };
+      demoState = "GOOD";
+      currentState = "GOOD";
+      poorPostureSec = 0;
+      lastTickMs = performance.now();
+      document.getElementById("demoStrip").classList.add("show");
+      document.getElementById("pauseBtn").disabled = false;
+      document.getElementById("recalBtn").disabled = true;
+      document.getElementById("demoBtn").textContent = "Stop Demo";
+      document.getElementById("startCamBtn").textContent = "Start Camera";
+      loopTimer = setInterval(runLoopTick, 250);
+      renderUI();
+    }
+
+    function stopAll(clearErr = true) {
+      if (loopTimer) {
+        clearInterval(loopTimer);
+        loopTimer = null;
+      }
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = null;
+      }
+      if (activeEpisode) {
+        saveEvents();
+        activeEpisode = null;
+      }
+      const video = document.getElementById("webcamVideo");
+      if (video) video.srcObject = null;
+      const canvas = document.getElementById("poseCanvas");
+      if (canvas) canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+
+      mode = "idle";
+      paused = false;
+      calibrating = false;
+      alertActive = false;
+      prevAlertActive = false;
+      if (clearErr) cameraError = null;
+
+      document.getElementById("camStage").classList.remove("running");
+      document.getElementById("demoStrip").classList.remove("show");
+      document.getElementById("startCamBtn").textContent = "Start Camera";
+      document.getElementById("demoBtn").textContent = "Try Demo Mode";
+      document.getElementById("pauseBtn").disabled = true;
+      document.getElementById("pauseBtn").textContent = "Pause";
+      document.getElementById("recalBtn").disabled = true;
+      renderUI();
+    }
+
+    function runLoopTick() {
+      const now = performance.now();
+      const dt = Math.min(1.5, Math.max(0, (now - lastTickMs) / 1000));
+      lastTickMs = now;
+
+      if (paused) {
+        renderUI();
+        return;
+      }
+
+      if (mode === "demo") {
+        lastMetrics = demoState === "TOO_CLOSE"
+          ? { shoulder_width: 0.448, ear_shoulder_ratio: 0.59, shoulder_tilt_deg: 2.8 }
+          : demoState === "SLOUCH"
+          ? { shoulder_width: 0.351, ear_shoulder_ratio: 0.45, shoulder_tilt_deg: 13.4 }
+          : demoState === "AWAY"
+          ? { shoulder_width: 0, ear_shoulder_ratio: 0, shoulder_tilt_deg: 0 }
+          : { shoulder_width: 0.344, ear_shoulder_ratio: 0.622, shoulder_tilt_deg: 2.2 };
+        stepStateMachine(demoState, dt, now);
+        renderUI();
+        return;
+      }
+
+      if (mode === "camera" && poseLandmarker) {
+        const video = document.getElementById("webcamVideo");
+        if (video.readyState < 2) return;
+        const result = poseLandmarker.detectForVideo(video, now);
+        const lms = result.landmarks?.[0] || null;
+        const metrics = computeMetrics(lms, video.videoWidth || 640, video.videoHeight || 480);
+
+        if (calibrating) {
+          if (metrics) {
+            if (calStartMs === null) calStartMs = now;
+            calSamples.push(metrics);
+            lastMetrics = metrics;
+            drawPoseOverlay(lms, "#f59e0b");
+            if (now - calStartMs >= CFG.calibrationDurationMs && calSamples.length >= CFG.minCalibrationSamples) {
+              baseline = {
+                shoulder_width: median(calSamples.map((s) => s.shoulder_width)),
+                ear_shoulder_ratio: median(calSamples.map((s) => s.ear_shoulder_ratio)),
+                shoulder_tilt_deg: median(calSamples.map((s) => s.shoulder_tilt_deg)),
+              };
+              calibrating = false;
+              currentState = "GOOD";
+              poorPostureSec = 0;
+            }
+          } else {
+            drawPoseOverlay(null, "#6b7280");
+          }
+          renderUI();
+          return;
+        }
+
+        const nextState = classify(metrics);
+        lastMetrics = metrics || { shoulder_width: 0, ear_shoulder_ratio: 0, shoulder_tilt_deg: 0 };
+        const drawColor = nextState === "GOOD" ? "#22c55e" : (nextState === "TOO_CLOSE" ? "#ef4444" : (nextState === "SLOUCH" ? "#f59e0b" : "#6b7280"));
+        drawPoseOverlay(lms, drawColor);
+        stepStateMachine(nextState, dt, now);
+        renderUI();
+      }
+    }
+
+    function setStatusText(title, detail) {
+      document.getElementById("statusTitle").textContent = title;
+      document.getElementById("statusDetail").textContent = detail;
+    }
+
+    function deriveColor() {
+      if (paused || getSnoozeRemaining() > 0) return "gray";
+      if (cameraError || mode === "idle") return "gray";
+      if (calibrating) return "amber";
+      if (alertActive) return currentState === "TOO_CLOSE" ? "red" : "amber";
+      if (currentState === "TOO_CLOSE") return "red";
+      if (currentState === "SLOUCH") return "amber";
+      if (eyeBreakDue) return "cyan";
+      if (currentState === "AWAY") return "gray";
+      return "green";
+    }
+
+    function computeStats() {
+      let good = 0, slouch = 0, tooClose = 0;
+      const hourly = Array.from({ length: 24 }, (_, h) => ({
+        label: `${String(h).padStart(2, "0")}:00`,
+        slouchCount: 0,
+        closeCount: 0,
+        slouchSec: 0,
+        closeSec: 0,
+      }));
+      for (const ev of eventsToday) {
+        if (ev.state === "GOOD") good += ev.durationSec;
+        else if (ev.state === "SLOUCH") {
+          slouch += ev.durationSec;
+          if (ev.durationSec >= CFG.minEventDurationSec && hourly[ev.hour]) {
+            hourly[ev.hour].slouchCount += 1;
+            hourly[ev.hour].slouchSec += ev.durationSec;
+          }
+        } else if (ev.state === "TOO_CLOSE") {
+          tooClose += ev.durationSec;
+          if (ev.durationSec >= CFG.minEventDurationSec && hourly[ev.hour]) {
+            hourly[ev.hour].closeCount += 1;
+            hourly[ev.hour].closeSec += ev.durationSec;
+          }
+        }
+      }
+      const active = good + slouch + tooClose;
+      const score = active > 0 ? (good / active) * 100 : 100;
+      return { good, slouch, tooClose, active, score, hourly };
+    }
+
+    function renderChart(hourly) {
+      const canvas = document.getElementById("hourlyChart");
+      if (typeof Chart === "undefined") return;
+      const labels = hourly.map((h) => h.label);
+      const sData = hourly.map((h) => h.slouchCount);
+      const cData = hourly.map((h) => h.closeCount);
+
+      if (!hourlyChart) {
+        hourlyChart = new Chart(canvas.getContext("2d"), {
+          type: "bar",
+          data: {
+            labels,
+            datasets: [
+              { label: "Slouch", data: sData, backgroundColor: "#f59e0b", borderRadius: 5, maxBarThickness: 20 },
+              { label: "Too Close", data: cData, backgroundColor: "#ef4444", borderRadius: 5, maxBarThickness: 20 },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: {
+              legend: { position: "top", align: "end", labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: "circle" } },
+            },
+            scales: {
+              x: { stacked: true, grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12, color: "#667085" } },
+              y: { stacked: true, beginAtZero: true, ticks: { precision: 0, color: "#667085" }, grid: { color: "#eef2f6" } },
+            },
+          },
+        });
+      } else {
+        hourlyChart.data.datasets[0].data = sData;
+        hourlyChart.data.datasets[1].data = cData;
+        hourlyChart.update("none");
+      }
+    }
+
+    function renderUI() {
+      const color = deriveColor();
+      const snoozeRem = getSnoozeRemaining();
+      const snoozed = snoozeRem > 0;
+
+      // Vignette overlay
+      const vig = document.getElementById("edgeVignette");
+      vig.className = "";
+      if (mode !== "idle" && !paused && !snoozed && !calibrating) {
+        if (alertActive) vig.classList.add(currentState === "TOO_CLOSE" ? "active-red" : "active-amber");
+        else if (eyeBreakDue) vig.classList.add("active-cyan");
+      }
+
+      document.getElementById("statusDot").className = `status-dot ${color}`;
+      document.getElementById("snoozeBtn").textContent = snoozed ? `Unsnooze (${fmtClock(snoozeRem)})` : "Snooze 5m";
+      document.getElementById("liveSnoozeBtn").textContent = snoozed ? `Cancel Snooze (${fmtClock(snoozeRem)})` : "Snooze (5 min)";
+
+      const wrap = document.getElementById("bannerProgressWrap");
+      wrap.style.display = "none";
+
+      let liveLabel = "READY", liveTimer = "00:00", liveHint = "Start the camera or Demo Mode from the dashboard.";
+
+      if (cameraError) {
+        setStatusText("Camera unavailable", cameraError);
+        liveLabel = "CAMERA OFF"; liveTimer = "--:--"; liveHint = cameraError;
+      } else if (mode === "idle") {
+        setStatusText("Ready to track", "Click “Start Camera” for live MediaPipe posture tracking, or “Try Demo Mode” to test alerts right away.");
+      } else if (paused) {
+        setStatusText("Tracking paused", "Inference is idle to keep CPU usage near zero.");
+        liveLabel = "PAUSED"; liveTimer = "IDLE"; liveHint = "Resume from the dashboard.";
+      } else if (snoozed) {
+        setStatusText("Alerts snoozed", `Notifications resume automatically in ${fmtClock(snoozeRem)}.`);
+        liveLabel = "SNOOZED"; liveTimer = fmtClock(snoozeRem); liveHint = "Alerts silenced temporarily.";
+      } else if (calibrating) {
+        const pct = calStartMs ? Math.min(100, Math.round(((performance.now() - calStartMs) / CFG.calibrationDurationMs) * 100)) : 0;
+        setStatusText("Calibrating upright baseline...", "Sit tall looking straight at the screen for 3 seconds.");
+        wrap.style.display = "block";
+        document.getElementById("bannerProgressLabel").textContent = "Calibration";
+        document.getElementById("bannerProgressValue").textContent = `${pct}%`;
+        document.getElementById("bannerProgressFill").style.width = `${pct}%`;
+        document.getElementById("bannerProgressFill").style.background = "#d97706";
+        liveLabel = "CALIBRATING"; liveTimer = `${pct}%`; liveHint = "Hold upright posture for 3 seconds.";
+      } else if (alertActive) {
+        const lbl = currentState === "TOO_CLOSE" ? "Too close to screen" : "Sustained slouching";
+        setStatusText(`Alert: ${lbl}`, `Poor posture has persisted for ${Math.floor(poorPostureSec)}s.`);
+        wrap.style.display = "block";
+        document.getElementById("bannerProgressLabel").textContent = "Alert active";
+        document.getElementById("bannerProgressValue").textContent = `${Math.floor(poorPostureSec)}s`;
+        document.getElementById("bannerProgressFill").style.width = "100%";
+        document.getElementById("bannerProgressFill").style.background = "#dc2626";
+        liveLabel = currentState === "TOO_CLOSE" ? "TOO CLOSE" : "SLOUCH";
+        liveTimer = fmtClock(poorPostureSec);
+        liveHint = currentState === "TOO_CLOSE" ? "Step back slightly from the screen." : "Roll shoulders back and lift your chin.";
+      } else if (currentState === "SLOUCH" || currentState === "TOO_CLOSE") {
+        setStatusText(currentState === "TOO_CLOSE" ? "Leaning too close" : "Slight slouch detected", `Alert triggers after ${CFG.debounceSec}s continuous.`);
+        wrap.style.display = "block";
+        const pct = Math.min(100, (poorPostureSec / CFG.debounceSec) * 100);
+        document.getElementById("bannerProgressLabel").textContent = "Debounce timer";
+        document.getElementById("bannerProgressValue").textContent = `${Math.floor(poorPostureSec)}s / ${CFG.debounceSec}s`;
+        document.getElementById("bannerProgressFill").style.width = `${pct}%`;
+        document.getElementById("bannerProgressFill").style.background = currentState === "TOO_CLOSE" ? "#dc2626" : "#d97706";
+        liveLabel = currentState.replace("_", " ");
+        liveTimer = fmtClock(poorPostureSec);
+        liveHint = `Warning — alert in ${Math.max(0, Math.ceil(CFG.debounceSec - poorPostureSec))}s.`;
+      } else if (eyeBreakDue) {
+        setStatusText("Eye break due (20-20-20)", "Look 20 ft away for 20 seconds to reset your 45-min timer.");
+        liveLabel = "EYE BREAK"; liveTimer = "00:20"; liveHint = "20-20-20: rest your eyes briefly.";
+      } else if (currentState === "AWAY") {
+        setStatusText("Away from desk", `Screen-time resets after ${CFG.awayResetSec}s away (${Math.floor(awayDurationSec)}s).`);
+        liveLabel = "AWAY"; liveTimer = fmtClock(awayDurationSec); liveHint = "Away from desk.";
+      } else {
+        setStatusText("Good posture", `Session screen time: ${fmtDuration(screenTimeSec)}.`);
+        liveLabel = "GOOD"; liveTimer = fmtClock(goodStreakSec); liveHint = "Solid upright posture streak.";
+      }
+
+      // Live view sync
+      const liveView = document.getElementById("liveView");
+      liveView.dataset.color = color;
+      liveView.dataset.alert = alertActive ? "true" : "false";
+      document.getElementById("liveStateLabel").textContent = liveLabel;
+      document.getElementById("liveMainTimer").textContent = liveTimer;
+      document.getElementById("liveHintText").textContent = liveHint;
+
+      const eyeRem = Math.max(0, CFG.eyeBreakIntervalSec - screenTimeSec);
+      const eyePct = Math.min(100, (screenTimeSec / CFG.eyeBreakIntervalSec) * 100);
+      document.getElementById("eyeBreakValue").textContent = eyeBreakDue ? "00:00" : fmtClock(eyeRem);
+      document.getElementById("eyeBreakFill").style.width = `${eyePct}%`;
+      document.getElementById("eyeBreakFill").style.background = eyeBreakDue ? "#d97706" : "#0891b2";
+      document.getElementById("liveEyeLabel").textContent = eyeBreakDue ? "Eye break due" : "Next eye break";
+      document.getElementById("liveEyeClock").textContent = eyeBreakDue ? "NOW" : fmtClock(eyeRem);
+      document.getElementById("liveEyeFill").style.width = `${eyePct}%`;
+
+      document.getElementById("streakValue").textContent = fmtDuration(goodStreakSec);
+      document.getElementById("streakBadge").textContent = mode !== "idle" && !paused && currentState === "GOOD" ? "Active" : "Idle";
+
+      // Metrics
+      document.getElementById("mWidth").textContent = lastMetrics.shoulder_width ? lastMetrics.shoulder_width.toFixed(3) : "—";
+      document.getElementById("mRatio").textContent = lastMetrics.ear_shoulder_ratio ? lastMetrics.ear_shoulder_ratio.toFixed(3) : "—";
+      document.getElementById("mTilt").textContent = lastMetrics.shoulder_width ? `${lastMetrics.shoulder_tilt_deg.toFixed(1)}°` : "—";
+      document.getElementById("bWidth").textContent = baseline ? `Base: ${baseline.shoulder_width.toFixed(3)}` : "Base: —";
+      document.getElementById("bRatio").textContent = baseline ? `Base: ${baseline.ear_shoulder_ratio.toFixed(3)}` : "Base: —";
+      document.getElementById("bTilt").textContent = baseline ? `Base: ${baseline.shoulder_tilt_deg.toFixed(1)}°` : "Base: —";
+
+      // Stats & Chart
+      const st = computeStats();
+      document.getElementById("todayDateLabel").textContent = new Date().toISOString().slice(0, 10);
+      document.getElementById("scoreValue").textContent = `${st.score.toFixed(1)}%`;
+      document.getElementById("activeTimeLabel").textContent = `${fmtCompact(st.active)} tracked today`;
+      document.getElementById("goodTimeVal").textContent = fmtCompact(st.good);
+      document.getElementById("slouchTimeVal").textContent = fmtCompact(st.slouch);
+      document.getElementById("closeTimeVal").textContent = fmtCompact(st.tooClose);
+      const ring = document.getElementById("scoreRing");
+      ring.style.strokeDashoffset = (CFG.ringCircumference * (1 - st.score / 100)).toFixed(2);
+      ring.style.stroke = st.score >= 80 ? "#16a34a" : (st.score >= 60 ? "#d97706" : "#dc2626");
+      const totalS = st.hourly.reduce((a, h) => a + h.slouchCount, 0);
+      const totalC = st.hourly.reduce((a, h) => a + h.closeCount, 0);
+      document.getElementById("chartTotalsLabel").textContent = `${totalS} slouch · ${totalC} too close`;
+      renderChart(st.hourly);
+    }
+
+    function toggleSnooze() {
+      if (getSnoozeRemaining() > 0) snoozeUntilMs = 0;
+      else snoozeUntilMs = performance.now() + 5 * 60 * 1000;
+      renderUI();
+    }
+
+    async function setLiveMode(open) {
+      document.body.classList.toggle("mode-live", open);
+      if (open && "wakeLock" in navigator) {
+        try { wakeLock = await navigator.wakeLock.request("screen"); } catch (_e) {}
+      } else if (!open && wakeLock) {
+        try { await wakeLock.release(); wakeLock = null; } catch (_e) {}
+      }
+    }
+
+    // --- Event bindings ---
+    document.getElementById("startCamBtn").addEventListener("click", () => (mode === "camera" ? stopAll() : startCamera()));
+    document.getElementById("startCamBtnInner").addEventListener("click", startCamera);
+    document.getElementById("demoBtn").addEventListener("click", () => (mode === "demo" ? stopAll() : startDemo()));
+    document.getElementById("pauseBtn").addEventListener("click", () => {
+      paused = !paused;
+      document.getElementById("pauseBtn").textContent = paused ? "Resume" : "Pause";
+      renderUI();
+    });
+    document.getElementById("recalBtn").addEventListener("click", () => {
+      if (mode !== "camera") return;
+      calibrating = true;
+      calSamples = [];
+      calStartMs = null;
+      poorPostureSec = 0;
+      renderUI();
+    });
+    document.getElementById("audioToggleBtn").addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      document.getElementById("audioToggleBtn").textContent = `Sound: ${soundEnabled ? "On" : "Off"}`;
+    });
+    document.getElementById("privacyBtn").addEventListener("click", () => {
+      privacyHidden = !privacyHidden;
+      document.getElementById("camStage").classList.toggle("privacy", privacyHidden);
+      document.getElementById("privacyBtn").textContent = privacyHidden ? "Show Video" : "Hide Video";
+    });
+    document.getElementById("snoozeBtn").addEventListener("click", toggleSnooze);
+    document.getElementById("liveSnoozeBtn").addEventListener("click", toggleSnooze);
+    document.getElementById("resetBreakBtn").addEventListener("click", () => {
+      screenTimeSec = 0;
+      eyeBreakDue = false;
+      prevEyeBreakDue = false;
+      renderUI();
+    });
+    document.getElementById("clearDataBtn").addEventListener("click", () => {
+      eventsToday = [];
+      activeEpisode = null;
+      saveEvents();
+      renderUI();
+    });
+    document.getElementById("openLiveBtn").addEventListener("click", () => setLiveMode(true));
+    document.getElementById("closeLiveBtn").addEventListener("click", () => setLiveMode(false));
+
+    document.querySelectorAll("[data-sim]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        demoState = btn.dataset.sim;
+        if (demoState === "GOOD" || demoState === "AWAY") poorPostureSec = 0;
+        renderUI();
+      });
+    });
+    document.getElementById("simAlertNowBtn").addEventListener("click", () => {
+      if (demoState !== "SLOUCH" && demoState !== "TOO_CLOSE") demoState = "SLOUCH";
+      currentState = demoState;
+      poorPostureSec = CFG.debounceSec;
+      alertActive = true;
+      prevAlertActive = false;
+      stepStateMachine(demoState, 0.25, performance.now());
+      renderUI();
+    });
+    document.getElementById("simEyeBreakBtn").addEventListener("click", () => {
+      screenTimeSec = CFG.eyeBreakIntervalSec;
+      eyeBreakDue = true;
+      prevEyeBreakDue = false;
+      stepStateMachine(demoState, 0.25, performance.now());
+      renderUI();
+    });
+
+    window.addEventListener("DOMContentLoaded", () => {
+      renderUI();
+      if (new URLSearchParams(location.search).get("view") === "live") setLiveMode(true);
+      setInterval(() => {
+        if (mode === "idle") renderUI();
+      }, 1000);
+    });
+  </script>
+</body>
+</html>

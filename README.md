@@ -1,8 +1,17 @@
 # PostureGuard — Edge-CV Desk Posture & Screen-Time Tracker
 
-A pure-software, local-first Windows 11 posture & screen-time tracker powered by your standard built-in or USB webcam — zero external hardware or sensors required.
+A pure-software, local-first posture & screen-time tracker powered by your standard built-in or USB webcam — zero external hardware or sensors required.
 
-## One-Click Start on Windows 11
+## Instant One-Click Web App (No Install)
+
+- **Open in Browser:** https://sandeshnaik081-alt.github.io/postureguard/
+- **Full-screen Live Desk Indicator:** https://sandeshnaik081-alt.github.io/postureguard/?view=live
+
+Runs 100% locally in your browser using MediaPipe Pose Lite WebAssembly, 3s calibration, 15s debounce, 45-min eye-break timer, Web Audio soft chimes, in-tab edge vignette alerts, Chart.js hourly breakdown (`localStorage`), and a Demo Mode simulator.
+
+## One-Click Start on Windows 11 (Full Desktop App)
+
+> **Adds:** Windows system tray icon (`pystray`), global click-through screen-edge overlay floating over *all* apps (`tkinter`), SQLite `data/posture.db`, and local Wi-Fi phone `/live` sync.
 
 > **Requirement:** Python **3.10, 3.11, or 3.12 (64-bit)** installed with *"Add python.exe to PATH"* checked. (MediaPipe `0.10.21` is pinned to preserve `mp.solutions.pose`.)
 
