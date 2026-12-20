@@ -391,6 +391,7 @@
         <button class="btn" id="pauseBtn" type="button" disabled>Pause</button>
         <button class="btn" id="recalBtn" type="button" disabled>Recalibrate</button>
         <button class="btn" id="audioToggleBtn" type="button" title="Toggle soft chime">Sound: On</button>
+        <button class="btn" id="testSoundBtn" type="button" title="Play a test chime and unlock browser audio">Test Sound</button>
         <button class="btn" id="openLiveBtn" type="button">Live Indicator</button>
       </div>
     </header>
@@ -622,31 +623,81 @@
     let audioCtx = null;
     const lastChimeMs = { posture: -1e9, eye_break: -1e9 };
 
-    function playChime(type) {
-      if (!soundEnabled) return;
+    function ensureAudioCtx() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        audioCtx = new Ctx();
+      }
+      return audioCtx;
+    }
+
+    function unlockAudio() {
+      try {
+        const ctx = ensureAudioCtx();
+        if (!ctx) return;
+        if (ctx.state === "suspended") {
+          ctx.resume().catch(() => {});
+        }
+        // Play a tiny silent tick to reliably unlock iOS/Safari/Chrome Web Audio inside a gesture
+        const buf = ctx.createBuffer(1, 1, ctx.sampleRate);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        src.start(0);
+      } catch (_e) {}
+    }
+
+    async function playChime(type, { force = false } = {}) {
+      if (!soundEnabled && !force) return false;
       const now = performance.now();
       const cd = type === "eye_break" ? CFG.eyeBreakAudioCooldownMs : CFG.audioCooldownMs;
-      if (now - lastChimeMs[type] < cd) return;
+      if (!force && now - lastChimeMs[type] < cd) return false;
       lastChimeMs[type] = now;
+
       try {
-        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        if (audioCtx.state === "suspended") audioCtx.resume();
-        const freqs = type === "eye_break" ? [440, 554.37, 659.25] : [523.25, 392.0];
-        const t0 = audioCtx.currentTime;
+        const ctx = ensureAudioCtx();
+        if (!ctx) return false;
+        if (ctx.state === "suspended") {
+          await ctx.resume();
+        }
+        if (ctx.state !== "running") return false;
+
+        const freqs = type === "eye_break" ? [440, 554.37, 659.25] : [587.33, 440.0];
+        const t0 = ctx.currentTime + 0.02;
         freqs.forEach((f, idx) => {
-          const osc = audioCtx.createOscillator();
-          const gain = audioCtx.createGain();
+          const osc = ctx.createOscillator();
+          const harm = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const start = t0 + idx * 0.22;
+
           osc.type = "sine";
-          osc.frequency.value = f;
-          const start = t0 + idx * 0.24;
+          osc.frequency.setValueAtTime(f, start);
+          harm.type = "triangle";
+          harm.frequency.setValueAtTime(f * 2, start);
+
+          const harmGain = ctx.createGain();
+          harmGain.gain.setValueAtTime(0.18, start);
+
+          // Clear, warm, audible volume with gentle attack & decay
           gain.gain.setValueAtTime(0.0001, start);
-          gain.gain.exponentialRampToValueAtTime(0.11, start + 0.02);
-          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.26);
-          osc.connect(gain).connect(audioCtx.destination);
+          gain.gain.linearRampToValueAtTime(0.32, start + 0.018);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.42);
+
+          osc.connect(gain);
+          harm.connect(harmGain).connect(gain);
+          gain.connect(ctx.destination);
+
           osc.start(start);
-          osc.stop(start + 0.28);
+          harm.start(start);
+          osc.stop(start + 0.45);
+          harm.stop(start + 0.45);
         });
-      } catch (_e) {}
+        return true;
+      } catch (err) {
+        console.warn("Audio chime failed:", err);
+        return false;
+      }
     }
 
     function loadEvents() {
@@ -1242,9 +1293,9 @@
     }
 
     // --- Event bindings ---
-    document.getElementById("startCamBtn").addEventListener("click", () => (mode === "camera" ? stopAll() : startCamera()));
-    document.getElementById("startCamBtnInner").addEventListener("click", startCamera);
-    document.getElementById("demoBtn").addEventListener("click", () => (mode === "demo" ? stopAll() : startDemo()));
+    document.getElementById("startCamBtn").addEventListener("click", () => { unlockAudio(); return mode === "camera" ? stopAll() : startCamera(); });
+    document.getElementById("startCamBtnInner").addEventListener("click", () => { unlockAudio(); startCamera(); });
+    document.getElementById("demoBtn").addEventListener("click", () => { unlockAudio(); return mode === "demo" ? stopAll() : startDemo(); });
     document.getElementById("pauseBtn").addEventListener("click", () => {
       paused = !paused;
       document.getElementById("pauseBtn").textContent = paused ? "Resume" : "Pause";
@@ -1261,6 +1312,17 @@
     document.getElementById("audioToggleBtn").addEventListener("click", () => {
       soundEnabled = !soundEnabled;
       document.getElementById("audioToggleBtn").textContent = `Sound: ${soundEnabled ? "On" : "Off"}`;
+      if (soundEnabled) {
+        unlockAudio();
+        playChime("posture", { force: true });
+      }
+    });
+    document.getElementById("testSoundBtn").addEventListener("click", async () => {
+      unlockAudio();
+      const btn = document.getElementById("testSoundBtn");
+      const ok = await playChime("posture", { force: true });
+      btn.textContent = ok ? "Chime Played!" : "Audio Blocked";
+      setTimeout(() => { btn.textContent = "Test Sound"; }, 1400);
     });
     document.getElementById("privacyBtn").addEventListener("click", () => {
       privacyHidden = !privacyHidden;
@@ -1281,32 +1343,40 @@
       saveEvents();
       renderUI();
     });
-    document.getElementById("openLiveBtn").addEventListener("click", () => setLiveMode(true));
+    document.getElementById("openLiveBtn").addEventListener("click", () => { unlockAudio(); setLiveMode(true); });
     document.getElementById("closeLiveBtn").addEventListener("click", () => setLiveMode(false));
 
     document.querySelectorAll("[data-sim]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        unlockAudio();
         demoState = btn.dataset.sim;
         if (demoState === "GOOD" || demoState === "AWAY") poorPostureSec = 0;
         renderUI();
       });
     });
     document.getElementById("simAlertNowBtn").addEventListener("click", () => {
+      unlockAudio();
       if (demoState !== "SLOUCH" && demoState !== "TOO_CLOSE") demoState = "SLOUCH";
       currentState = demoState;
       poorPostureSec = CFG.debounceSec;
       alertActive = true;
-      prevAlertActive = false;
+      prevAlertActive = true;
+      playChime("posture", { force: true });
       stepStateMachine(demoState, 0.25, performance.now());
       renderUI();
     });
     document.getElementById("simEyeBreakBtn").addEventListener("click", () => {
+      unlockAudio();
       screenTimeSec = CFG.eyeBreakIntervalSec;
       eyeBreakDue = true;
-      prevEyeBreakDue = false;
+      prevEyeBreakDue = true;
+      playChime("eye_break", { force: true });
       stepStateMachine(demoState, 0.25, performance.now());
       renderUI();
     });
+
+    // Unlock audio on the very first click/tap anywhere on the page
+    document.addEventListener("pointerdown", unlockAudio, { once: true });
 
     window.addEventListener("DOMContentLoaded", () => {
       renderUI();

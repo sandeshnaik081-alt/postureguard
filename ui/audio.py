@@ -37,9 +37,9 @@ def _synthesize_soft_chime_wav(
         for i in range(n_samples_note):
             t = i / sample_rate
             attack = min(1.0, t / 0.015)
-            decay = math.exp(-5.5 * t)
+            decay = math.exp(-3.8 * t)
             # Soft fundamental + subtle octave harmonic
-            sample = math.sin(2.0 * math.pi * freq * t) + 0.22 * math.sin(4.0 * math.pi * freq * t)
+            sample = math.sin(2.0 * math.pi * freq * t) + 0.25 * math.sin(4.0 * math.pi * freq * t)
             value = int(max(-1.0, min(1.0, sample * volume * attack * decay)) * 32767)
             frames.extend(struct.pack("<h", value))
         frames.extend(b"\x00\x00" * gap_samples)
@@ -68,9 +68,9 @@ class AudioNotifier:
         self._lock = threading.Lock()
         self._last_played: dict[str, float] = {}
 
-        # Pre-generate warm, subtle chimes once at startup
-        self._posture_wav = _synthesize_soft_chime_wav((523.25, 392.00), note_duration_sec=0.26, volume=0.16)
-        self._eye_break_wav = _synthesize_soft_chime_wav((440.00, 554.37, 659.25), note_duration_sec=0.24, volume=0.14)
+        # Pre-generate warm, clearly audible chimes once at startup
+        self._posture_wav = _synthesize_soft_chime_wav((587.33, 440.00), note_duration_sec=0.34, volume=0.36)
+        self._eye_break_wav = _synthesize_soft_chime_wav((440.00, 554.37, 659.25), note_duration_sec=0.30, volume=0.32)
 
     def _can_play(self, category: str, cooldown_sec: float) -> bool:
         now = time.monotonic()
