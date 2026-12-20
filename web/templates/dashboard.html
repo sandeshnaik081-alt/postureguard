@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ app_name }} — Desk Posture &amp; Screen-Time Dashboard</title>
+  <meta name="description" content="Local-first webcam posture analytics, good-posture streak, 45-minute eye-break countdown, and hourly slouch breakdown." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <style>
+    :root {
+      --bg: #f4f6f8;
+      --surface: #ffffff;
+      --surface-subtle: #f9fafb;
+      --border: #e4e7ec;
+      --text: #101828;
+      --text-secondary: #475467;
+      --text-muted: #667085;
+      --green: #16a34a;
+      --green-soft: #ecfdf3;
+      --amber: #d97706;
+      --amber-soft: #fffaeb;
+      --red: #dc2626;
+      --red-soft: #fef3f2;
+      --cyan: #0891b2;
+      --cyan-soft: #ecfeff;
+      --gray: #667085;
+      --gray-soft: #f2f4f7;
+      --radius: 14px;
+      --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 24px 48px;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: #101828;
+      display: grid;
+      place-items: center;
+      color: #ffffff;
+      flex-shrink: 0;
+    }
+    h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin: 0;
+      line-height: 1.2;
+    }
+    .subtitle {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+      font-size: 0.84rem;
+      font-weight: 500;
+      padding: 8px 14px;
+      border-radius: 9px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+    }
+    .btn:hover { background: var(--surface-subtle); border-color: #d0d5dd; }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: #101828;
+      color: #ffffff;
+      border-color: #101828;
+    }
+    .btn-primary:hover { background: #1d2939; border-color: #1d2939; }
+    .btn-sm { padding: 5px 10px; font-size: 0.78rem; }
+
+    /* Status strip */
+    .status-banner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+    .status-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 240px;
+    }
+    .status-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--gray);
+      flex-shrink: 0;
+      transition: background 0.25s ease;
+    }
+    .status-dot.green { background: var(--green); }
+    .status-dot.amber { background: var(--amber); }
+    .status-dot.red { background: var(--red); }
+    .status-dot.cyan { background: var(--cyan); }
+    .status-dot.gray { background: var(--gray); }
+
+    .status-title {
+      font-size: 1rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .status-detail {
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+    }
+    .status-progress-wrap {
+      width: 240px;
+      max-width: 100%;
+    }
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .progress-track {
+      height: 7px;
+      background: var(--gray-soft);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--green);
+      border-radius: 99px;
+      transition: width 0.35s ease, background 0.25s ease;
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 20px 22px;
+    }
+    .card-label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .kpi-score-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-top: 12px;
+    }
+    .kpi-value {
+      font-size: 2.15rem;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+      margin-top: 12px;
+    }
+    .kpi-score-row .kpi-value { margin-top: 0; }
+    .kpi-sub {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      margin-top: 10px;
+      font-variant-numeric: tabular-nums;
+    }
+    .ring-svg {
+      width: 64px;
+      height: 64px;
+      flex-shrink: 0;
+      transform: rotate(-90deg);
+    }
+    .ring-bg { fill: none; stroke: var(--gray-soft); stroke-width: 7; }
+    .ring-fg {
+      fill: none;
+      stroke: var(--green);
+      stroke-width: 7;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.5s ease, stroke 0.3s ease;
+    }
+
+    .mini-breakdown {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .mini-breakdown span strong { color: var(--text-secondary); font-weight: 600; }
+
+    /* Chart card */
+    .chart-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .chart-title {
+      font-size: 1rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      margin: 0;
+    }
+    .chart-meta {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .chart-wrap {
+      position: relative;
+      height: 290px;
+      width: 100%;
+    }
+    .chart-fallback {
+      display: none;
+      height: 100%;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      font-size: 0.88rem;
+      text-align: center;
+    }
+
+    /* Footer utility row */
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      gap: 16px;
+      margin-top: 20px;
+    }
+    .lan-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+    .mono-box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.82rem;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 8px;
+      color: var(--text);
+    }
+    .metrics-list {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .metric-cell {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .metric-cell .m-name {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .metric-cell .m-val {
+      font-size: 0.95rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      margin-top: 2px;
+    }
+    .metric-cell .m-base {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (max-width: 860px) {
+      .kpi-grid, .meta-grid { grid-template-columns: 1fr; }
+      .container { padding: 20px 16px 36px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="7" r="3.5" />
+            <path d="M5 20a7 7 0 0 1 14 0" />
+          </svg>
+        </div>
+        <div>
+          <h1>{{ app_name }}</h1>
+          <div class="subtitle" id="lastSyncText">Local-first Edge-CV posture &amp; screen-time tracker</div>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="pauseBtn" type="button">Pause</button>
+        <button class="btn" id="snoozeBtn" type="button">Snooze 5m</button>
+        <button class="btn" id="recalBtn" type="button">Recalibrate</button>
+        <a class="btn btn-primary" href="/live">Mobile /live</a>
+      </div>
+    </header>
+
+    <section class="status-banner" aria-live="polite">
+      <div class="status-left">
+        <div class="status-dot gray" id="statusDot"></div>
+        <div>
+          <div class="status-title" id="statusTitle">Starting up...</div>
+          <div class="status-detail" id="statusDetail">Initializing webcam &amp; baseline calibration.</div>
+        </div>
+      </div>
+      <div class="status-progress-wrap" id="bannerProgressWrap" style="display: none;">
+        <div class="progress-label">
+          <span id="bannerProgressLabel">Debounce</span>
+          <span id="bannerProgressValue">0s / 15s</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="bannerProgressFill"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="kpi-grid">
+      <article class="card">
+        <div class="card-label">
+          <span>Daily Posture Score</span>
+          <span id="todayDateLabel">{{ initial_stats.date }}</span>
+        </div>
+        <div class="kpi-score-row">
+          <div>
+            <div class="kpi-value" id="scoreValue">{{ initial_stats.score_pct }}%</div>
+            <div class="kpi-sub" id="activeTimeLabel">0m tracked today</div>
+          </div>
+          <svg class="ring-svg" viewBox="0 0 72 72" aria-hidden="true">
+            <circle class="ring-bg" cx="36" cy="36" r="29"></circle>
+            <circle class="ring-fg" id="scoreRing" cx="36" cy="36" r="29" stroke-dasharray="182.21" stroke-dashoffset="0"></circle>
+          </svg>
+        </div>
+        <div class="mini-breakdown">
+          <span>Good: <strong id="goodTimeVal">0m</strong></span>
+          <span>Slouch: <strong id="slouchTimeVal">0m</strong></span>
+          <span>Too close: <strong id="closeTimeVal">0m</strong></span>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-label">
+          <span>Good-Posture Streak</span>
+          <span id="streakBadge">Live</span>
+        </div>
+        <div class="kpi-value" id="streakValue">0m 00s</div>
+        <div class="kpi-sub" id="streakSub">Continuous upright posture right now.</div>
+      </article>
+
+      <article class="card">
+        <div class="card-label">
+          <span>Eye-Break Countdown</span>
+          <button class="btn btn-sm" id="resetBreakBtn" type="button">Reset</button>
+        </div>
+        <div class="kpi-value" id="eyeBreakValue">45:00</div>
+        <div class="progress-track" style="margin-top: 12px;">
+          <div class="progress-fill" id="eyeBreakFill" style="background: #0891b2;"></div>
+        </div>
+        <div class="kpi-sub" id="eyeBreakSub">20-20-20 rule — resets if away 20s+.</div>
+      </article>
+    </section>
+
+    <section class="card">
+      <div class="chart-header">
+        <div>
+          <h2 class="chart-title">Hourly Poor-Posture Events</h2>
+          <div class="chart-meta">Count of sustained SLOUCH and TOO CLOSE episodes today</div>
+        </div>
+        <div class="chart-meta" id="chartTotalsLabel">0 slouch · 0 too close</div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="hourlyChart"></canvas>
+        <div class="chart-fallback" id="chartFallback">
+          Chart.js CDN is unreachable while offline. Connect to load the interactive chart, or view totals above.
+        </div>
+      </div>
+    </section>
+
+    <section class="meta-grid">
+      <article class="card">
+        <div class="card-label"><span>Wireless Desk Indicator</span></div>
+        <div class="kpi-sub" style="margin-top: 6px;">
+          Open this URL on a phone connected to the same Wi-Fi network to use it as a dark-mode desk indicator with a quick Snooze button.
+        </div>
+        <div class="lan-row">
+          <span class="mono-box" id="lanUrlText">{{ initial_status.lan_url }}</span>
+          <button class="btn btn-sm" id="copyLanBtn" type="button">Copy URL</button>
+          <a class="btn btn-sm" href="/live">Open /live</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-label"><span>Live CV Metrics vs Baseline</span></div>
+        <div class="metrics-list">
+          <div class="metric-cell">
+            <div class="m-name">Shoulder W</div>
+            <div class="m-val" id="mWidth">—</div>
+            <div class="m-base" id="bWidth">Base: —</div>
+          </div>
+          <div class="metric-cell">
+            <div class="m-name">Ear/Shld Ratio</div>
+            <div class="m-val" id="mRatio">—</div>
+            <div class="m-base" id="bRatio">Base: —</div>
+          </div>
+          <div class="metric-cell">
+            <div class="m-name">Tilt (deg)</div>
+            <div class="m-val" id="mTilt">—</div>
+            <div class="m-base" id="bTilt">Base: —</div>
+          </div>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script>
+    const RING_CIRCUMFERENCE = 2 * Math.PI * 29;
+    let hourlyChart = null;
+
+    function fmtDuration(sec) {
+      sec = Math.max(0, Math.floor(sec || 0));
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`;
+      return `${m}m ${String(s).padStart(2, "0")}s`;
+    }
+
+    function fmtClock(sec) {
+      sec = Math.max(0, Math.ceil(sec || 0));
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    function fmtCompactMinutes(sec) {
+      sec = Math.max(0, Math.round(sec || 0));
+      if (sec < 60) return `${sec}s`;
+      const m = Math.floor(sec / 60);
+      if (m < 60) return `${m}m`;
+      const h = Math.floor(m / 60);
+      return `${h}h ${m % 60}m`;
+    }
+
+    function renderStatus(snap) {
+      const dot = document.getElementById("statusDot");
+      const title = document.getElementById("statusTitle");
+      const detail = document.getElementById("statusDetail");
+      const pauseBtn = document.getElementById("pauseBtn");
+      const snoozeBtn = document.getElementById("snoozeBtn");
+      const wrap = document.getElementById("bannerProgressWrap");
+      const pLabel = document.getElementById("bannerProgressLabel");
+      const pVal = document.getElementById("bannerProgressValue");
+      const pFill = document.getElementById("bannerProgressFill");
+
+      dot.className = `status-dot ${snap.status_color || "gray"}`;
+      pauseBtn.textContent = snap.paused ? "Resume" : "Pause";
+      snoozeBtn.textContent = snap.snoozed
+        ? `Unsnooze (${fmtClock(snap.snooze_remaining_sec)})`
+        : "Snooze 5m";
+
+      wrap.style.display = "none";
+
+      if (snap.camera_error) {
+        title.textContent = "Camera unavailable";
+        detail.textContent = snap.camera_error;
+      } else if (snap.paused) {
+        title.textContent = "Tracking paused";
+        detail.textContent = "Webcam inference is idle to keep CPU usage near zero.";
+      } else if (snap.snoozed) {
+        title.textContent = "Alerts snoozed";
+        detail.textContent = `Resuming notifications in ${fmtClock(snap.snooze_remaining_sec)}.`;
+      } else if (snap.calibrating) {
+        const pct = Math.round((snap.calibration_progress || 0) * 100);
+        title.textContent = "Calibrating upright baseline...";
+        detail.textContent = "Sit tall, look straight at the screen for 3 seconds.";
+        wrap.style.display = "block";
+        pLabel.textContent = "Calibration";
+        pVal.textContent = `${pct}%`;
+        pFill.style.width = `${pct}%`;
+        pFill.style.background = "#d97706";
+      } else if (snap.alert_active) {
+        const label = snap.state === "TOO_CLOSE" ? "Too close to screen" : "Sustained slouching";
+        title.textContent = `Alert: ${label}`;
+        detail.textContent = `Poor posture has persisted for ${Math.floor(snap.poor_posture_sec)}s. Straighten up or step back.`;
+        wrap.style.display = "block";
+        pLabel.textContent = "Alert active";
+        pVal.textContent = `${Math.floor(snap.poor_posture_sec)}s`;
+        pFill.style.width = "100%";
+        pFill.style.background = "#dc2626";
+      } else if (snap.state === "SLOUCH" || snap.state === "TOO_CLOSE") {
+        const label = snap.state === "TOO_CLOSE" ? "Leaning too close" : "Slight slouch detected";
+        title.textContent = label;
+        detail.textContent = `Alert triggers if this persists continuously for ${snap.debounce_sec}s.`;
+        const pct = Math.min(100, (snap.poor_posture_sec / Math.max(1, snap.debounce_sec)) * 100);
+        wrap.style.display = "block";
+        pLabel.textContent = "Debounce timer";
+        pVal.textContent = `${Math.floor(snap.poor_posture_sec)}s / ${snap.debounce_sec}s`;
+        pFill.style.width = `${pct}%`;
+        pFill.style.background = snap.state === "TOO_CLOSE" ? "#dc2626" : "#d97706";
+      } else if (snap.state === "AWAY") {
+        title.textContent = "Away from desk";
+        detail.textContent = snap.away_duration_sec >= snap.away_reset_sec
+          ? "Screen-time timer reset after 20s break."
+          : `Screen-time resets after ${snap.away_reset_sec}s away (${Math.floor(snap.away_duration_sec)}s elapsed).`;
+      } else if (snap.eye_break_due) {
+        title.textContent = "Eye break due (20-20-20)";
+        detail.textContent = "Look at something 20 feet away for 20 seconds to reset your 45-min timer.";
+      } else {
+        title.textContent = "Good posture";
+        detail.textContent = `Screen time this session: ${fmtDuration(snap.screen_time_sec)}.`;
+      }
+
+      // Live streak & eye break
+      document.getElementById("streakValue").textContent = fmtDuration(snap.good_streak_sec);
+      document.getElementById("streakBadge").textContent = snap.state === "GOOD" && !snap.paused ? "Active" : "Paused";
+      document.getElementById("eyeBreakValue").textContent = snap.eye_break_due ? "00:00" : fmtClock(snap.eye_break_remaining_sec);
+      const eyeFill = document.getElementById("eyeBreakFill");
+      eyeFill.style.width = `${Math.round((snap.eye_break_progress || 0) * 100)}%`;
+      eyeFill.style.background = snap.eye_break_due ? "#d97706" : "#0891b2";
+      document.getElementById("eyeBreakSub").textContent = snap.eye_break_due
+        ? "Time for a quick 20-second break."
+        : "20-20-20 rule — resets if away 20s+.";
+
+      document.getElementById("lanUrlText").textContent = snap.lan_url;
+
+      // CV Metrics
+      const m = snap.metrics || {};
+      const b = snap.baseline || null;
+      document.getElementById("mWidth").textContent = m.shoulder_width ? m.shoulder_width.toFixed(3) : "—";
+      document.getElementById("mRatio").textContent = m.ear_shoulder_ratio ? m.ear_shoulder_ratio.toFixed(3) : "—";
+      document.getElementById("mTilt").textContent = m.shoulder_width ? `${m.shoulder_tilt_deg.toFixed(1)}°` : "—";
+      document.getElementById("bWidth").textContent = b ? `Base: ${b.shoulder_width.toFixed(3)}` : "Base: —";
+      document.getElementById("bRatio").textContent = b ? `Base: ${b.ear_shoulder_ratio.toFixed(3)}` : "Base: —";
+      document.getElementById("bTilt").textContent = b ? `Base: ${b.shoulder_tilt_deg.toFixed(1)}°` : "Base: —";
+    }
+
+    function renderStats(stats) {
+      document.getElementById("todayDateLabel").textContent = stats.date;
+      document.getElementById("scoreValue").textContent = `${Number(stats.score_pct).toFixed(1)}%`;
+      document.getElementById("activeTimeLabel").textContent = `${fmtCompactMinutes(stats.active_seconds)} tracked today`;
+      document.getElementById("goodTimeVal").textContent = fmtCompactMinutes(stats.good_seconds);
+      document.getElementById("slouchTimeVal").textContent = fmtCompactMinutes(stats.slouch_seconds);
+      document.getElementById("closeTimeVal").textContent = fmtCompactMinutes(stats.too_close_seconds);
+      document.getElementById("chartTotalsLabel").textContent =
+        `${stats.total_slouch_events} slouch · ${stats.total_too_close_events} too close`;
+
+      const ring = document.getElementById("scoreRing");
+      const pct = Math.max(0, Math.min(100, Number(stats.score_pct) || 0));
+      ring.style.strokeDashoffset = (RING_CIRCUMFERENCE * (1 - pct / 100)).toFixed(2);
+      ring.style.stroke = pct >= 80 ? "#16a34a" : (pct >= 60 ? "#d97706" : "#dc2626");
+
+      renderChart(stats.hourly || []);
+    }
+
+    function renderChart(hourly) {
+      const canvas = document.getElementById("hourlyChart");
+      const fallback = document.getElementById("chartFallback");
+      if (typeof Chart === "undefined") {
+        canvas.style.display = "none";
+        fallback.style.display = "flex";
+        return;
+      }
+      canvas.style.display = "block";
+      fallback.style.display = "none";
+
+      const labels = hourly.map(h => h.label);
+      const slouchCounts = hourly.map(h => h.slouch_count);
+      const closeCounts = hourly.map(h => h.too_close_count);
+
+      if (!hourlyChart) {
+        hourlyChart = new Chart(canvas.getContext("2d"), {
+          type: "bar",
+          data: {
+            labels,
+            datasets: [
+              {
+                label: "Slouch",
+                data: slouchCounts,
+                backgroundColor: "#f59e0b",
+                borderRadius: 5,
+                maxBarThickness: 20,
+              },
+              {
+                label: "Too Close",
+                data: closeCounts,
+                backgroundColor: "#ef4444",
+                borderRadius: 5,
+                maxBarThickness: 20,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: {
+              legend: {
+                position: "top",
+                align: "end",
+                labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: "circle" },
+              },
+              tooltip: {
+                callbacks: {
+                  afterBody(items) {
+                    const idx = items[0]?.dataIndex ?? 0;
+                    const row = hourly[idx];
+                    if (!row) return "";
+                    const sm = (row.slouch_seconds / 60).toFixed(1);
+                    const cm = (row.too_close_seconds / 60).toFixed(1);
+                    return `Duration: ${sm}m slouch · ${cm}m too close`;
+                  },
+                },
+              },
+            },
+            scales: {
+              x: {
+                stacked: true,
+                grid: { display: false },
+                ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12, color: "#667085" },
+              },
+              y: {
+                stacked: true,
+                beginAtZero: true,
+                ticks: { precision: 0, color: "#667085" },
+                grid: { color: "#eef2f6" },
+              },
+            },
+          },
+        });
+      } else {
+        hourlyChart.data.labels = labels;
+        hourlyChart.data.datasets[0].data = slouchCounts;
+        hourlyChart.data.datasets[1].data = closeCounts;
+        hourlyChart.options.plugins.tooltip.callbacks.afterBody = (items) => {
+          const idx = items[0]?.dataIndex ?? 0;
+          const row = hourly[idx];
+          if (!row) return "";
+          return `Duration: ${(row.slouch_seconds / 60).toFixed(1)}m slouch · ${(row.too_close_seconds / 60).toFixed(1)}m too close`;
+        };
+        hourlyChart.update("none");
+      }
+    }
+
+    async function postJson(url, body = {}) {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      return res.json();
+    }
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch("/api/status", { cache: "no-store" });
+        const snap = await res.json();
+        renderStatus(snap);
+        document.getElementById("lastSyncText").textContent =
+          `Updated ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })} · Local-first Edge-CV`;
+      } catch (_err) {
+        document.getElementById("lastSyncText").textContent = "Reconnecting to local service...";
+      }
+    }
+
+    async function refreshStats() {
+      try {
+        const res = await fetch("/api/stats", { cache: "no-store" });
+        const stats = await res.json();
+        renderStats(stats);
+      } catch (_err) {
+        // Keep previous chart state on transient failure
+      }
+    }
+
+    document.getElementById("pauseBtn").addEventListener("click", async () => {
+      await postJson("/api/pause");
+      refreshStatus();
+    });
+
+    document.getElementById("snoozeBtn").addEventListener("click", async () => {
+      const btnText = document.getElementById("snoozeBtn").textContent;
+      if (btnText.startsWith("Unsnooze")) {
+        await postJson("/api/snooze/cancel");
+      } else {
+        await postJson("/api/snooze", { minutes: 5 });
+      }
+      refreshStatus();
+    });
+
+    document.getElementById("recalBtn").addEventListener("click", async () => {
+      await postJson("/api/recalibrate");
+      refreshStatus();
+    });
+
+    document.getElementById("resetBreakBtn").addEventListener("click", async () => {
+      await postJson("/api/reset_eye_break");
+      refreshStatus();
+    });
+
+    document.getElementById("copyLanBtn").addEventListener("click", async () => {
+      const url = document.getElementById("lanUrlText").textContent.trim();
+      try {
+        await navigator.clipboard.writeText(url);
+        const btn = document.getElementById("copyLanBtn");
+        btn.textContent = "Copied!";
+        setTimeout(() => { btn.textContent = "Copy URL"; }, 1600);
+      } catch (_e) {
+        window.prompt("Copy this URL:", url);
+      }
+    });
+
+    // Hydrate immediately from server-injected JSON, then poll live
+    window.addEventListener("DOMContentLoaded", () => {
+      renderStatus({{ initial_status | tojson }});
+      renderStats({{ initial_stats | tojson }});
+      setInterval(refreshStatus, 1000);
+      setInterval(refreshStats, 5000);
+    });
+  </script>
+</body>
+</html>

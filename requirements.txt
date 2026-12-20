@@ -1,0 +1,7 @@
+opencv-python>=4.9.0,<4.12
+mediapipe==0.10.21
+numpy>=1.26.0,<2.0
+pystray>=0.19.5
+Pillow>=10.0.0
+Flask>=3.0.0,<4.0
+msvc-runtime; sys_platform == "win32"

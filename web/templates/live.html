@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0e13" />
+  <title>{{ app_name }} — Live Desk Indicator</title>
+  <meta name="description" content="Full-screen dark-mode wireless desk posture indicator with one-tap 5-minute snooze." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b0e13;
+      --accent: #6b7280;
+      --accent-soft: rgba(107, 114, 128, 0.16);
+      --text: #f3f4f6;
+      --muted: rgba(243, 244, 246, 0.64);
+    }
+
+    body[data-color="green"] {
+      --bg: #061710;
+      --accent: #22c55e;
+      --accent-soft: rgba(34, 197, 94, 0.16);
+    }
+    body[data-color="amber"] {
+      --bg: #1c1304;
+      --accent: #f59e0b;
+      --accent-soft: rgba(245, 158, 11, 0.18);
+    }
+    body[data-color="red"] {
+      --bg: #220909;
+      --accent: #ef4444;
+      --accent-soft: rgba(239, 68, 68, 0.20);
+    }
+    body[data-color="cyan"] {
+      --bg: #061a20;
+      --accent: #22d3ee;
+      --accent-soft: rgba(34, 211, 238, 0.18);
+    }
+    body[data-color="gray"] {
+      --bg: #0c0f14;
+      --accent: #6b7280;
+      --accent-soft: rgba(107, 114, 128, 0.16);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+    }
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at 50% 38%, var(--accent-soft) 0%, var(--bg) 68%);
+      background-color: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(20px, env(safe-area-inset-top)) 22px max(24px, env(safe-area-inset-bottom));
+      transition: background-color 0.5s ease;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+    .topbar a {
+      color: var(--muted);
+      text-decoration: none;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .center {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 18px;
+      padding: 12px 0;
+    }
+
+    .orb {
+      width: clamp(92px, 22vw, 136px);
+      height: clamp(92px, 22vw, 136px);
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 18px var(--accent-soft);
+      transition: background 0.35s ease, box-shadow 0.35s ease, transform 0.35s ease;
+    }
+    body[data-alert="true"] .orb {
+      animation: breathe 1.6s ease-in-out infinite;
+    }
+    @keyframes breathe {
+      0%, 100% { transform: scale(1); opacity: 0.92; }
+      50% { transform: scale(1.07); opacity: 1; }
+    }
+
+    .state-label {
+      font-size: clamp(2rem, 9vw, 3.6rem);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.05;
+      margin: 0;
+    }
+
+    .timer {
+      font-size: clamp(2.8rem, 13vw, 5.2rem);
+      font-weight: 600;
+      letter-spacing: -0.04em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      color: #ffffff;
+    }
+
+    .hint {
+      font-size: clamp(0.92rem, 3.2vw, 1.08rem);
+      color: var(--muted);
+      max-width: 34ch;
+      margin: 0;
+    }
+
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      width: 100%;
+      max-width: 420px;
+      margin: 0 auto;
+    }
+
+    .eye-strip {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .eye-strip-top {
+      display: flex;
+      justify-content: space-between;
+    }
+    .track {
+      height: 6px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.10);
+      overflow: hidden;
+    }
+    .fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 99px;
+      background: var(--accent);
+      transition: width 0.35s ease, background 0.35s ease;
+    }
+
+    .snooze-btn {
+      appearance: none;
+      width: 100%;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.10);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #ffffff;
+      font: inherit;
+      font-size: 1.06rem;
+      font-weight: 600;
+      padding: 17px 24px;
+      border-radius: 16px;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+    .snooze-btn:active { transform: scale(0.985); }
+    .snooze-btn.active {
+      background: rgba(255, 255, 255, 0.20);
+      border-color: rgba(255, 255, 255, 0.38);
+    }
+
+    .toast {
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--muted);
+      min-height: 1.1em;
+    }
+  </style>
+</head>
+<body data-color="{{ initial_status.status_color }}" data-alert="{{ 'true' if initial_status.alert_active else 'false' }}">
+  <header class="topbar">
+    <span>{{ app_name }} Live</span>
+    <a href="/">Dashboard</a>
+  </header>
+
+  <main class="center" aria-live="polite">
+    <div class="orb" aria-hidden="true"></div>
+    <h1 class="state-label" id="stateLabel">GOOD</h1>
+    <div class="timer" id="mainTimer">00:00</div>
+    <p class="hint" id="hintText">Waiting for live update...</p>
+  </main>
+
+  <footer class="controls">
+    <div class="eye-strip">
+      <div class="eye-strip-top">
+        <span id="eyeLabel">Eye break</span>
+        <span id="eyeClock">45:00</span>
+      </div>
+      <div class="track"><div class="fill" id="eyeFill"></div></div>
+    </div>
+    <button class="snooze-btn" id="snoozeBtn" type="button">
+      Snooze ({{ default_snooze_minutes }} min)
+    </button>
+    <div class="toast" id="toastMsg"></div>
+  </footer>
+
+  <script>
+    const DEFAULT_SNOOZE = {{ default_snooze_minutes }};
+    let isSnoozed = false;
+    let wakeLock = null;
+
+    function fmtClock(sec) {
+      sec = Math.max(0, Math.floor(sec || 0));
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    function applyStatus(snap) {
+      document.body.dataset.color = snap.status_color || "gray";
+      document.body.dataset.alert = snap.alert_active ? "true" : "false";
+      isSnoozed = Boolean(snap.snoozed);
+
+      const label = document.getElementById("stateLabel");
+      const timer = document.getElementById("mainTimer");
+      const hint = document.getElementById("hintText");
+      const btn = document.getElementById("snoozeBtn");
+
+      if (snap.camera_error) {
+        label.textContent = "CAMERA OFF";
+        timer.textContent = "--:--";
+        hint.textContent = snap.camera_error;
+      } else if (snap.paused) {
+        label.textContent = "PAUSED";
+        timer.textContent = "IDLE";
+        hint.textContent = "Resume from the desktop tray or dashboard.";
+      } else if (snap.snoozed) {
+        label.textContent = "SNOOZED";
+        timer.textContent = fmtClock(Math.ceil(snap.snooze_remaining_sec));
+        hint.textContent = "Alerts paused temporarily. Tracking resumes automatically.";
+      } else if (snap.calibrating) {
+        label.textContent = "CALIBRATING";
+        timer.textContent = `${Math.round((snap.calibration_progress || 0) * 100)}%`;
+        hint.textContent = "Sit upright facing the webcam for 3 seconds.";
+      } else if (snap.alert_active) {
+        label.textContent = snap.state === "TOO_CLOSE" ? "TOO CLOSE" : "SLOUCH";
+        timer.textContent = fmtClock(snap.poor_posture_sec);
+        hint.textContent = snap.state === "TOO_CLOSE"
+          ? "Step back slightly from the screen."
+          : "Roll shoulders back and lift your chin.";
+      } else if (snap.state === "SLOUCH" || snap.state === "TOO_CLOSE") {
+        label.textContent = snap.state.replace("_", " ");
+        timer.textContent = fmtClock(snap.poor_posture_sec);
+        const left = Math.max(0, Math.ceil(snap.debounce_sec - snap.poor_posture_sec));
+        hint.textContent = `Warning — alert in ${left}s if uncorrected.`;
+      } else if (snap.eye_break_due) {
+        label.textContent = "EYE BREAK";
+        timer.textContent = "00:20";
+        hint.textContent = "20-20-20: Look 20 ft away for 20 seconds.";
+      } else if (snap.state === "AWAY") {
+        label.textContent = "AWAY";
+        timer.textContent = fmtClock(snap.away_duration_sec);
+        hint.textContent = snap.away_duration_sec >= snap.away_reset_sec
+          ? "Break counted — screen timer reset."
+          : "Away from desk.";
+      } else {
+        label.textContent = "GOOD";
+        timer.textContent = fmtClock(snap.good_streak_sec);
+        hint.textContent = "Solid upright posture streak.";
+      }
+
+      document.getElementById("eyeLabel").textContent = snap.eye_break_due ? "Eye break due" : "Next eye break";
+      document.getElementById("eyeClock").textContent = snap.eye_break_due ? "NOW" : fmtClock(Math.ceil(snap.eye_break_remaining_sec));
+      document.getElementById("eyeFill").style.width = `${Math.round((snap.eye_break_progress || 0) * 100)}%`;
+
+      if (isSnoozed) {
+        btn.textContent = "Cancel Snooze";
+        btn.classList.add("active");
+      } else {
+        btn.textContent = `Snooze (${DEFAULT_SNOOZE} min)`;
+        btn.classList.remove("active");
+      }
+    }
+
+    async function poll() {
+      try {
+        const res = await fetch("/api/status", { cache: "no-store" });
+        const snap = await res.json();
+        applyStatus(snap);
+        document.getElementById("toastMsg").textContent = "";
+      } catch (_err) {
+        document.getElementById("toastMsg").textContent = "Reconnecting to PC...";
+      }
+    }
+
+    document.getElementById("snoozeBtn").addEventListener("click", async () => {
+      const toast = document.getElementById("toastMsg");
+      try {
+        if (isSnoozed) {
+          await fetch("/api/snooze/cancel", { method: "POST" });
+          toast.textContent = "Snooze cancelled — alerts active.";
+        } else {
+          const res = await fetch("/api/snooze", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ minutes: DEFAULT_SNOOZE }),
+          });
+          const data = await res.json();
+          toast.textContent = data.ok ? `Alerts snoozed for ${data.minutes} minutes.` : "Failed to snooze.";
+        }
+        await poll();
+      } catch (_err) {
+        toast.textContent = "Could not reach PC.";
+      }
+    });
+
+    async function requestWakeLock() {
+      if ("wakeLock" in navigator) {
+        try {
+          wakeLock = await navigator.wakeLock.request("screen");
+        } catch (_err) {}
+      }
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") requestWakeLock();
+    });
+
+    window.addEventListener("DOMContentLoaded", () => {
+      applyStatus({{ initial_status | tojson }});
+      requestWakeLock();
+      setInterval(poll, 1000);
+    });
+  </script>
+</body>
+</html>
