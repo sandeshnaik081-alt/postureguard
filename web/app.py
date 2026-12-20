@@ -125,6 +125,17 @@ def create_app(
         shared_state.request_eye_break_reset()
         return jsonify({"ok": True, "eye_break_due": False})
 
+    @app.route("/api/thresholds", methods=["POST"])
+    def api_thresholds() -> Any:
+        payload = request.get_json(silent=True) or {}
+        if "debounce_sec" in payload:
+            try:
+                sec = float(payload["debounce_sec"])
+            except (TypeError, ValueError):
+                sec = config.poor_posture_debounce_sec
+            shared_state.set_debounce_sec(sec)
+        return jsonify({"ok": True, "debounce_sec": shared_state.get_debounce_sec()})
+
     return app
 
 

@@ -122,6 +122,16 @@ class SharedState:
         with self._lock:
             return self._snooze_remaining_locked()
 
+    def get_debounce_sec(self) -> float:
+        with self._lock:
+            return self._debounce_sec
+
+    def set_debounce_sec(self, seconds: float) -> float:
+        clamped = max(1.0, min(120.0, float(seconds)))
+        with self._lock:
+            self._debounce_sec = clamped
+            return self._debounce_sec
+
     def _snooze_remaining_locked(self) -> float:
         if self._snooze_until_monotonic is None:
             return 0.0

@@ -347,8 +347,28 @@
       font-variant-numeric: tabular-nums;
     }
 
+    .threshold-card, .report-card { margin-bottom: 20px; }
+    .threshold-header, .report-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .threshold-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .threshold-box { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 11px; padding: 12px 14px; }
+    .threshold-box.crossed { background: #fef3f2; border-color: #fecdca; }
+    .threshold-label { font-size: 0.8rem; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+    .threshold-input-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 0.82rem; color: var(--text-secondary); }
+    .threshold-input { width: 72px; padding: 6px 8px; border: 1px solid #d0d5dd; border-radius: 8px; font: inherit; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+    .threshold-state { font-size: 0.76rem; color: var(--text-muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+    .threshold-box.crossed .threshold-state { color: #b42318; font-weight: 600; }
+    .status-pill { display: inline-flex; align-items: center; font-size: 0.76rem; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #ecfdf3; color: #027a48; border: 1px solid #abefc6; }
+    .status-pill.warn { background: #fffaeb; color: #b54708; border-color: #fedf89; }
+    .status-pill.alert { background: #fef3f2; color: #b42318; border-color: #fecdca; }
+    .status-pill.neutral { background: var(--gray-soft); color: var(--text-secondary); border-color: var(--border); }
+    .report-headline { font-size: 1rem; font-weight: 600; margin: 0 0 12px; }
+    .report-points { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .report-item { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; }
+    .report-item-title { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 4px; }
+    .report-item-text { font-size: 0.85rem; color: var(--text-secondary); margin: 0; line-height: 1.48; }
+
     @media (max-width: 860px) {
-      .kpi-grid, .meta-grid { grid-template-columns: 1fr; }
+      .kpi-grid, .meta-grid, .threshold-grid, .report-points { grid-template-columns: 1fr; }
       .container { padding: 20px 16px 36px; }
     }
   </style>
@@ -391,6 +411,49 @@
         </div>
         <div class="progress-track">
           <div class="progress-fill" id="bannerProgressFill"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card threshold-card" aria-label="Beep Alert Thresholds">
+      <div class="threshold-header">
+        <div>
+          <span class="card-label" style="display:inline-flex;">Beep Alert Thresholds</span>
+          <div class="subtitle">When any limit below is crossed, PostureGuard plays a beep sound.</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span class="status-pill neutral" id="thresholdOverallPill">All limits safe</span>
+          <button class="btn btn-sm" id="testSoundBtn" type="button">Test Sound</button>
+          <button class="btn btn-sm" id="resetThresholdsBtn" type="button">Reset Limits</button>
+        </div>
+      </div>
+      <div class="threshold-grid">
+        <div class="threshold-box" id="threshBoxDuration">
+          <div class="threshold-label">1. Slouch / Too-Close Duration</div>
+          <div class="threshold-input-row">
+            <span>Beep after</span>
+            <input class="threshold-input" id="threshDurationInput" type="number" min="1" max="120" step="1" value="{{ initial_status.debounce_sec | int }}" />
+            <span>seconds straight</span>
+          </div>
+          <div class="threshold-state" id="threshDurationState">Current: 0s / limit {{ initial_status.debounce_sec | int }}s</div>
+        </div>
+        <div class="threshold-box" id="threshBoxCount">
+          <div class="threshold-label">2. Daily Poor-Posture Count</div>
+          <div class="threshold-input-row">
+            <span>Beep if more than</span>
+            <input class="threshold-input" id="threshCountInput" type="number" min="1" max="100" step="1" value="5" />
+            <span>times today</span>
+          </div>
+          <div class="threshold-state" id="threshCountState">Today: 0 / limit 5 events</div>
+        </div>
+        <div class="threshold-box" id="threshBoxScore">
+          <div class="threshold-label">3. Minimum Posture Score</div>
+          <div class="threshold-input-row">
+            <span>Beep if score falls below</span>
+            <input class="threshold-input" id="threshScoreInput" type="number" min="10" max="99" step="1" value="80" />
+            <span>%</span>
+          </div>
+          <div class="threshold-state" id="threshScoreState">Today: 100% (min 80%)</div>
         </div>
       </div>
     </section>
@@ -438,6 +501,38 @@
         </div>
         <div class="kpi-sub" id="eyeBreakSub">20-20-20 rule — resets if away 20s+.</div>
       </article>
+    </section>
+
+    <section class="card report-card" aria-label="Plain-English Posture Report">
+      <div class="report-header">
+        <div>
+          <span class="card-label" style="display:inline-flex;">Plain-English Posture Report</span>
+          <div class="subtitle">Today's tracking summary explained in everyday language</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span class="status-pill neutral" id="reportVerdictPill">No data yet</span>
+          <button class="btn btn-sm" id="copyReportBtn" type="button">Copy Report</button>
+        </div>
+      </div>
+      <p class="report-headline" id="reportHeadline">Sit upright for 3 seconds to calibrate and generate today's plain-English posture report.</p>
+      <div class="report-points">
+        <div class="report-item">
+          <div class="report-item-title">Time at your desk</div>
+          <p class="report-item-text" id="reportTimeText">No desk time recorded yet today.</p>
+        </div>
+        <div class="report-item">
+          <div class="report-item-title">How you are sitting right now</div>
+          <p class="report-item-text" id="reportBodyText">Once calibrated, this explains your screen distance, head height, and shoulder balance in simple terms.</p>
+        </div>
+        <div class="report-item">
+          <div class="report-item-title">Alerts &amp; thresholds</div>
+          <p class="report-item-text" id="reportAlertText">All beep thresholds are currently safe. No alerts triggered yet.</p>
+        </div>
+        <div class="report-item">
+          <div class="report-item-title">Simple tip for you</div>
+          <p class="report-item-text" id="reportTipText">Keep the top of your screen roughly at eye level and sit an arm's length away.</p>
+        </div>
+      </div>
     </section>
 
     <section class="card">
@@ -521,7 +616,59 @@
       return `${h}h ${m % 60}m`;
     }
 
+    let latestSnap = null;
+    let latestStats = null;
+    let desktopThresholds = { durationSec: {{ initial_status.debounce_sec | int }}, maxEvents: 5, minScorePct: 80 };
+    try {
+      const saved = JSON.parse(localStorage.getItem("postureguard_desktop_thresholds_v1") || "null");
+      if (saved) desktopThresholds = { ...desktopThresholds, ...saved };
+    } catch (_e) {}
+    let deskPrevDurCrossed = false;
+    let deskPrevCountCrossed = false;
+    let deskPrevScoreCrossed = false;
+    let deskLastBeepReason = "";
+    let deskPlainReportText = "";
+    let deskAudioCtx = null;
+
+    function unlockDeskAudio() {
+      try {
+        if (!deskAudioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          deskAudioCtx = new Ctx();
+        }
+        if (deskAudioCtx.state === "suspended") deskAudioCtx.resume().catch(() => {});
+      } catch (_e) {}
+    }
+
+    async function playDeskChime() {
+      try {
+        unlockDeskAudio();
+        if (!deskAudioCtx) return false;
+        if (deskAudioCtx.state === "suspended") await deskAudioCtx.resume();
+        if (deskAudioCtx.state !== "running") return false;
+        const t0 = deskAudioCtx.currentTime + 0.02;
+        [587.33, 440.0].forEach((f, idx) => {
+          const osc = deskAudioCtx.createOscillator();
+          const gain = deskAudioCtx.createGain();
+          const start = t0 + idx * 0.22;
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(f, start);
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.linearRampToValueAtTime(0.32, start + 0.018);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.42);
+          osc.connect(gain).connect(deskAudioCtx.destination);
+          osc.start(start);
+          osc.stop(start + 0.45);
+        });
+        return true;
+      } catch (_e) {
+        return false;
+      }
+    }
+
     function renderStatus(snap) {
+      latestSnap = snap;
       const dot = document.getElementById("statusDot");
       const title = document.getElementById("statusTitle");
       const detail = document.getElementById("statusDetail");
@@ -615,6 +762,7 @@
     }
 
     function renderStats(stats) {
+      latestStats = stats;
       document.getElementById("todayDateLabel").textContent = stats.date;
       document.getElementById("scoreValue").textContent = `${Number(stats.score_pct).toFixed(1)}%`;
       document.getElementById("activeTimeLabel").textContent = `${fmtCompactMinutes(stats.active_seconds)} tracked today`;
@@ -630,6 +778,7 @@
       ring.style.stroke = pct >= 80 ? "#16a34a" : (pct >= 60 ? "#d97706" : "#dc2626");
 
       renderChart(stats.hourly || []);
+      updateDesktopReportAndThresholds();
     }
 
     function renderChart(hourly) {
@@ -789,11 +938,200 @@
       }
     });
 
+    function fmtPlainWords(sec) {
+      sec = Math.max(0, Math.round(sec || 0));
+      if (sec < 60) return `${sec} second${sec === 1 ? "" : "s"}`;
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      if (m < 60) return s > 0 ? `${m} min ${s} sec` : `${m} minute${m === 1 ? "" : "s"}`;
+      const h = Math.floor(m / 60);
+      const rm = m % 60;
+      return rm > 0 ? `${h} hr ${rm} min` : `${h} hour${h === 1 ? "" : "s"}`;
+    }
+
+    function fmtHour12(h) {
+      const p = h >= 12 ? "PM" : "AM";
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return `${h12}:00 ${p}`;
+    }
+
+    function updateDesktopReportAndThresholds() {
+      if (!latestSnap || !latestStats) return;
+      const snap = latestSnap;
+      const stats = latestStats;
+      const poorSec = Number(snap.poor_posture_sec) || 0;
+      const totalEvents = (Number(stats.total_slouch_events) || 0) + (Number(stats.total_too_close_events) || 0);
+      const score = Number(stats.score_pct) || 0;
+      const active = Number(stats.active_seconds) || 0;
+
+      const durCrossed = poorSec >= desktopThresholds.durationSec;
+      const cntCrossed = totalEvents > desktopThresholds.maxEvents;
+      const scrCrossed = active >= 10 && score < desktopThresholds.minScorePct;
+
+      if (!snap.paused && !snap.snoozed) {
+        if (durCrossed && !deskPrevDurCrossed) {
+          deskLastBeepReason = `Poor posture lasted ${Math.floor(poorSec)}s (limit: ${desktopThresholds.durationSec}s)`;
+          playDeskChime();
+        }
+        if (cntCrossed && !deskPrevCountCrossed) {
+          deskLastBeepReason = `Poor-posture count reached ${totalEvents} today (limit: ${desktopThresholds.maxEvents})`;
+          playDeskChime();
+        }
+        if (scrCrossed && !deskPrevScoreCrossed) {
+          deskLastBeepReason = `Posture score dropped to ${score.toFixed(0)}% (minimum: ${desktopThresholds.minScorePct}%)`;
+          playDeskChime();
+        }
+      }
+      deskPrevDurCrossed = durCrossed;
+      deskPrevCountCrossed = cntCrossed;
+      deskPrevScoreCrossed = scrCrossed;
+
+      document.getElementById("threshBoxDuration").classList.toggle("crossed", durCrossed);
+      document.getElementById("threshDurationState").textContent = durCrossed
+        ? `Crossed! ${Math.floor(poorSec)}s >= ${desktopThresholds.durationSec}s limit`
+        : `Current: ${Math.floor(poorSec)}s / limit ${desktopThresholds.durationSec}s`;
+
+      document.getElementById("threshBoxCount").classList.toggle("crossed", cntCrossed);
+      document.getElementById("threshCountState").textContent = cntCrossed
+        ? `Crossed! ${totalEvents} events > ${desktopThresholds.maxEvents} limit`
+        : `Today: ${totalEvents} / limit ${desktopThresholds.maxEvents} events`;
+
+      document.getElementById("threshBoxScore").classList.toggle("crossed", scrCrossed);
+      document.getElementById("threshScoreState").textContent = scrCrossed
+        ? `Crossed! ${score.toFixed(0)}% < ${desktopThresholds.minScorePct}% minimum`
+        : `Today: ${score.toFixed(0)}% (min ${desktopThresholds.minScorePct}%)`;
+
+      const crossed = [];
+      if (durCrossed) crossed.push(`poor posture lasted ${Math.floor(poorSec)}s (limit: ${desktopThresholds.durationSec}s)`);
+      if (cntCrossed) crossed.push(`${totalEvents} poor-posture events today (limit: ${desktopThresholds.maxEvents})`);
+      if (scrCrossed) crossed.push(`score fell to ${score.toFixed(0)}% (minimum: ${desktopThresholds.minScorePct}%)`);
+
+      const pill = document.getElementById("thresholdOverallPill");
+      if (crossed.length > 0) {
+        pill.className = "status-pill alert";
+        pill.textContent = `${crossed.length} limit${crossed.length > 1 ? "s" : ""} crossed`;
+      } else if (active > 0) {
+        pill.className = "status-pill";
+        pill.textContent = "All limits safe";
+      } else {
+        pill.className = "status-pill neutral";
+        pill.textContent = "Waiting for tracking";
+      }
+
+      const vp = document.getElementById("reportVerdictPill");
+      let verdict = "No data yet";
+      let headline = "Sit upright for 3 seconds to calibrate and generate today's plain-English posture report.";
+      let timeText = "No desk time recorded yet today.";
+      let tipText = "Keep the top of your screen roughly at eye level and sit an arm's length away.";
+      if (active >= 3) {
+        if (score >= 85) { verdict = "Great"; vp.className = "status-pill"; headline = `Great job today — you sat upright ${score.toFixed(0)}% of the time at your desk.`; }
+        else if (score >= desktopThresholds.minScorePct) { verdict = "Good"; vp.className = "status-pill warn"; headline = `Pretty good posture (${score.toFixed(0)}%), with a few moments of slouching or leaning close.`; }
+        else { verdict = "Needs Attention"; vp.className = "status-pill alert"; headline = `Your posture needs attention — you stayed upright only ${score.toFixed(0)}% of your tracked time today.`; }
+        timeText = `Out of ${fmtPlainWords(active)} tracked today, you sat upright for ${fmtPlainWords(stats.good_seconds)} (${score.toFixed(0)}%), slouched for ${fmtPlainWords(stats.slouch_seconds)}, and leaned too close for ${fmtPlainWords(stats.too_close_seconds)}.`;
+        if (snap.eye_break_due) tipText = "You have been looking at the screen for 45 minutes straight. Look at something about 20 feet away for 20 seconds.";
+        else if (stats.too_close_seconds > stats.slouch_seconds && stats.too_close_seconds > 5) tipText = "Leaning too close is your biggest habit today. Try pushing your chair back slightly.";
+        else if (stats.slouch_seconds > 5) tipText = "Slouching is your main habit today. Try raising your monitor slightly and keeping your chin level.";
+        else tipText = "You are holding a healthy posture rhythm. Keep taking a quick break every 45 minutes.";
+      } else {
+        vp.className = "status-pill neutral";
+      }
+
+      let bodyText = "Once calibrated, this explains your screen distance, head height, and shoulder balance in simple terms.";
+      if (snap.paused) bodyText = "Tracking is paused right now.";
+      else if (snap.state === "AWAY") bodyText = "You appear to be away from your desk right now.";
+      else if (snap.baseline && snap.metrics && snap.metrics.shoulder_width) {
+        const wPct = Math.round(((snap.metrics.shoulder_width - snap.baseline.shoulder_width) / Math.max(snap.baseline.shoulder_width, 1e-4)) * 100);
+        const ePct = Math.round(((snap.baseline.ear_shoulder_ratio - snap.metrics.ear_shoulder_ratio) / Math.max(snap.baseline.ear_shoulder_ratio, 1e-4)) * 100);
+        const tDelta = Math.abs(snap.metrics.shoulder_tilt_deg - snap.baseline.shoulder_tilt_deg);
+        bodyText = `Right now you are ${wPct > 22 ? `too close (${wPct}% closer than normal)` : "at a comfortable distance"}, with your ${ePct > 18 ? `head dropped about ${ePct}% (slouching)` : "head upright"} and ${tDelta > 10 ? `shoulders tilted ${tDelta.toFixed(0)}°` : "shoulders level"}.`;
+      }
+
+      let busiestHour = -1, busiestCount = 0;
+      (stats.hourly || []).forEach((h, idx) => {
+        const c = (h.slouch_count || 0) + (h.too_close_count || 0);
+        if (c > busiestCount) { busiestCount = c; busiestHour = idx; }
+      });
+      let alertText = crossed.length > 0
+        ? `Beep limit crossed right now: ${crossed.join("; ")}.`
+        : deskLastBeepReason
+        ? `Last beep triggered because: ${deskLastBeepReason}. All limits are currently safe again.`
+        : "All beep thresholds are currently safe. No alerts triggered yet.";
+      if (busiestHour >= 0 && busiestCount > 0) {
+        alertText += ` Your busiest poor-posture hour was around ${fmtHour12(busiestHour)} (${busiestCount} event${busiestCount === 1 ? "" : "s"}).`;
+      }
+
+      vp.textContent = verdict;
+      document.getElementById("reportHeadline").textContent = headline;
+      document.getElementById("reportTimeText").textContent = timeText;
+      document.getElementById("reportBodyText").textContent = bodyText;
+      document.getElementById("reportAlertText").textContent = alertText;
+      document.getElementById("reportTipText").textContent = tipText;
+      deskPlainReportText = [
+        `PostureGuard Daily Report (${stats.date})`,
+        `Overall Rating: ${verdict} (${score.toFixed(0)}%)`,
+        headline,
+        ``,
+        `Time Summary: ${timeText}`,
+        `Current Position: ${bodyText}`,
+        `Alerts & Thresholds: ${alertText}`,
+        `Tip: ${tipText}`,
+      ].join("\n");
+    }
+
+    function syncDesktopThresholdInputs() {
+      document.getElementById("threshDurationInput").value = desktopThresholds.durationSec;
+      document.getElementById("threshCountInput").value = desktopThresholds.maxEvents;
+      document.getElementById("threshScoreInput").value = desktopThresholds.minScorePct;
+    }
+
+    function saveDesktopThresholds() {
+      unlockDeskAudio();
+      desktopThresholds = {
+        durationSec: Math.round(Math.min(120, Math.max(1, Number(document.getElementById("threshDurationInput").value) || 15))),
+        maxEvents: Math.round(Math.min(100, Math.max(1, Number(document.getElementById("threshCountInput").value) || 5))),
+        minScorePct: Math.round(Math.min(99, Math.max(10, Number(document.getElementById("threshScoreInput").value) || 80))),
+      };
+      try { localStorage.setItem("postureguard_desktop_thresholds_v1", JSON.stringify(desktopThresholds)); } catch (_e) {}
+      postJson("/api/thresholds", { debounce_sec: desktopThresholds.durationSec }).catch(() => {});
+      updateDesktopReportAndThresholds();
+    }
+
+    ["threshDurationInput", "threshCountInput", "threshScoreInput"].forEach((id) => {
+      document.getElementById(id).addEventListener("change", () => {
+        saveDesktopThresholds();
+        syncDesktopThresholdInputs();
+      });
+    });
+    document.getElementById("resetThresholdsBtn").addEventListener("click", () => {
+      desktopThresholds = { durationSec: 15, maxEvents: 5, minScorePct: 80 };
+      syncDesktopThresholdInputs();
+      saveDesktopThresholds();
+    });
+    document.getElementById("testSoundBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("testSoundBtn");
+      const ok = await playDeskChime();
+      btn.textContent = ok ? "Chime Played!" : "Audio Blocked";
+      setTimeout(() => { btn.textContent = "Test Sound"; }, 1400);
+    });
+    document.getElementById("copyReportBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("copyReportBtn");
+      try {
+        await navigator.clipboard.writeText(deskPlainReportText || "No report generated yet.");
+        btn.textContent = "Copied!";
+        setTimeout(() => { btn.textContent = "Copy Report"; }, 1600);
+      } catch (_e) {
+        window.prompt("Copy your posture report:", deskPlainReportText);
+      }
+    });
+    document.addEventListener("pointerdown", unlockDeskAudio, { once: true });
+
     // Hydrate immediately from server-injected JSON, then poll live
     window.addEventListener("DOMContentLoaded", () => {
+      syncDesktopThresholdInputs();
       renderStatus({{ initial_status | tojson }});
       renderStats({{ initial_stats | tojson }});
-      setInterval(refreshStatus, 1000);
+      postJson("/api/thresholds", { debounce_sec: desktopThresholds.durationSec }).catch(() => {});
+      setInterval(() => { refreshStatus().then(updateDesktopReportAndThresholds); }, 1000);
       setInterval(refreshStats, 5000);
     });
   </script>

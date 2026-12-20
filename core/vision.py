@@ -423,7 +423,7 @@ class PostureVisionEngine:
 
                 snoozed = self.state.get_snooze_remaining_sec() > 0.0
                 alert_active = (
-                    poor_posture_sec >= self.config.poor_posture_debounce_sec and not snoozed
+                    poor_posture_sec >= self.state.get_debounce_sec() and not snoozed
                 )
 
                 # Trigger non-blocking soft chimes on transition (audio module enforces cooldown)

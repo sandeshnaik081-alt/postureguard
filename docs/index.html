@@ -362,7 +362,7 @@
     .live-snooze:active { transform: scale(0.985); }
 
     @media (max-width: 860px) {
-      .top-grid { grid-template-columns: 1fr; }
+      .top-grid, .threshold-grid, .report-points { grid-template-columns: 1fr; }
       .container { padding: 16px 14px 44px; }
     }
   </style>
@@ -422,8 +422,50 @@
         <button class="btn btn-sm" type="button" data-sim="SLOUCH">Slouch</button>
         <button class="btn btn-sm" type="button" data-sim="TOO_CLOSE">Too Close</button>
         <button class="btn btn-sm" type="button" data-sim="AWAY">Away</button>
-        <button class="btn btn-sm" type="button" id="simAlertNowBtn">Trigger 15s Alert</button>
+        <button class="btn btn-sm" type="button" id="simAlertNowBtn">Trigger Alert</button>
         <button class="btn btn-sm" type="button" id="simEyeBreakBtn">Trigger Eye Break</button>
+      </div>
+    </section>
+
+    <section class="card threshold-card" aria-label="Beep Alert Thresholds">
+      <div class="threshold-header">
+        <div>
+          <span class="card-label" style="display:inline-flex;">Beep Alert Thresholds</span>
+          <div class="subtitle">Change any limit below — the moment it is crossed, PostureGuard plays the beep sound.</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span class="status-pill neutral" id="thresholdOverallPill">All limits safe</span>
+          <button class="btn btn-sm" id="resetThresholdsBtn" type="button">Reset Limits</button>
+        </div>
+      </div>
+      <div class="threshold-grid">
+        <div class="threshold-box" id="threshBoxDuration">
+          <div class="threshold-label">1. Slouch / Too-Close Duration</div>
+          <div class="threshold-input-row">
+            <span>Beep after</span>
+            <input class="threshold-input" id="threshDurationInput" type="number" min="1" max="120" step="1" value="15" />
+            <span>seconds straight</span>
+          </div>
+          <div class="threshold-state" id="threshDurationState">Current: 0s / limit 15s</div>
+        </div>
+        <div class="threshold-box" id="threshBoxCount">
+          <div class="threshold-label">2. Daily Poor-Posture Count</div>
+          <div class="threshold-input-row">
+            <span>Beep if more than</span>
+            <input class="threshold-input" id="threshCountInput" type="number" min="1" max="100" step="1" value="5" />
+            <span>times today</span>
+          </div>
+          <div class="threshold-state" id="threshCountState">Today: 0 / limit 5 events</div>
+        </div>
+        <div class="threshold-box" id="threshBoxScore">
+          <div class="threshold-label">3. Minimum Posture Score</div>
+          <div class="threshold-input-row">
+            <span>Beep if score falls below</span>
+            <input class="threshold-input" id="threshScoreInput" type="number" min="10" max="99" step="1" value="80" />
+            <span>%</span>
+          </div>
+          <div class="threshold-state" id="threshScoreState">Today: 100% (min 80%)</div>
+        </div>
       </div>
     </section>
 
@@ -507,6 +549,38 @@
           </div>
           <div class="kpi-sub" id="eyeBreakSub">20-20-20 rule — resets if away 20s+.</div>
         </article>
+      </div>
+    </section>
+
+    <section class="card report-card" aria-label="Plain-English Posture Report">
+      <div class="report-header">
+        <div>
+          <span class="card-label" style="display:inline-flex;">Plain-English Posture Report</span>
+          <div class="subtitle">Today's tracking summary explained in everyday language</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span class="status-pill neutral" id="reportVerdictPill">No data yet</span>
+          <button class="btn btn-sm" id="copyReportBtn" type="button">Copy Report</button>
+        </div>
+      </div>
+      <p class="report-headline" id="reportHeadline">Start your camera or try Demo Mode to generate today's plain-English posture report.</p>
+      <div class="report-points">
+        <div class="report-item">
+          <div class="report-item-title">Time at your desk</div>
+          <p class="report-item-text" id="reportTimeText">No desk time recorded yet today.</p>
+        </div>
+        <div class="report-item">
+          <div class="report-item-title">How you are sitting right now</div>
+          <p class="report-item-text" id="reportBodyText">Once calibrated, this explains your screen distance, head height, and shoulder balance in simple terms.</p>
+        </div>
+        <div class="report-item">
+          <div class="report-item-title">Alerts &amp; thresholds</div>
+          <p class="report-item-text" id="reportAlertText">All beep thresholds are currently safe. No alerts triggered yet.</p>
+        </div>
+        <div class="report-item">
+          <div class="report-item-title">Simple tip for you</div>
+          <p class="report-item-text" id="reportTipText">Keep the top of your screen roughly at eye level and sit an arm's length away.</p>
+        </div>
       </div>
     </section>
 
@@ -609,6 +683,34 @@
     let prevAlertActive = false;
     let eyeBreakDue = false;
     let prevEyeBreakDue = false;
+    const THRESHOLDS_KEY = "postureguard_thresholds_v1";
+    const DEFAULT_THRESHOLDS = { durationSec: 15, maxEvents: 5, minScorePct: 80 };
+    let thresholds = loadThresholds();
+    let prevCountCrossed = false;
+    let prevScoreCrossed = false;
+    let lastThresholdBeepReason = "";
+    let lastPlainReportText = "";
+
+    function loadThresholds() {
+      try {
+        const raw = localStorage.getItem(THRESHOLDS_KEY);
+        if (!raw) return { ...DEFAULT_THRESHOLDS };
+        const p = JSON.parse(raw);
+        return {
+          durationSec: Math.min(120, Math.max(1, Number(p.durationSec) || DEFAULT_THRESHOLDS.durationSec)),
+          maxEvents: Math.min(100, Math.max(1, Number(p.maxEvents) || DEFAULT_THRESHOLDS.maxEvents)),
+          minScorePct: Math.min(99, Math.max(10, Number(p.minScorePct) || DEFAULT_THRESHOLDS.minScorePct)),
+        };
+      } catch (_e) {
+        return { ...DEFAULT_THRESHOLDS };
+      }
+    }
+
+    function saveThresholds() {
+      try {
+        localStorage.setItem(THRESHOLDS_KEY, JSON.stringify(thresholds));
+      } catch (_e) {}
+    }
     let lastTickMs = performance.now();
     let cameraError = null;
 
@@ -875,10 +977,30 @@
       if (screenTimeSec >= CFG.eyeBreakIntervalSec) eyeBreakDue = true;
 
       const snoozed = getSnoozeRemaining() > 0;
-      alertActive = poorPostureSec >= CFG.debounceSec && !snoozed;
+      const stNow = computeStats();
+      const totalEventsNow = stNow.hourly.reduce((a, h) => a + h.slouchCount + h.closeCount, 0);
 
-      if (alertActive && !prevAlertActive) playChime("posture");
+      alertActive = poorPostureSec >= thresholds.durationSec && !snoozed;
+      const countCrossed = totalEventsNow > thresholds.maxEvents && !snoozed;
+      const scoreCrossed = stNow.active >= 10 && stNow.score < thresholds.minScorePct && !snoozed;
+
+      if (alertActive && !prevAlertActive) {
+        lastThresholdBeepReason = `Poor posture lasted ${Math.floor(poorPostureSec)}s (limit: ${thresholds.durationSec}s)`;
+        playChime("posture", { force: true });
+      }
       prevAlertActive = alertActive;
+
+      if (countCrossed && !prevCountCrossed) {
+        lastThresholdBeepReason = `Poor-posture count reached ${totalEventsNow} today (limit: ${thresholds.maxEvents})`;
+        playChime("posture", { force: true });
+      }
+      prevCountCrossed = countCrossed;
+
+      if (scoreCrossed && !prevScoreCrossed) {
+        lastThresholdBeepReason = `Posture score dropped to ${stNow.score.toFixed(0)}% (minimum: ${thresholds.minScorePct}%)`;
+        playChime("posture", { force: true });
+      }
+      prevScoreCrossed = scoreCrossed;
 
       if (eyeBreakDue && !prevEyeBreakDue && !snoozed) playChime("eye_break");
       prevEyeBreakDue = eyeBreakDue && !snoozed;
@@ -1211,16 +1333,16 @@
         liveTimer = fmtClock(poorPostureSec);
         liveHint = currentState === "TOO_CLOSE" ? "Step back slightly from the screen." : "Roll shoulders back and lift your chin.";
       } else if (currentState === "SLOUCH" || currentState === "TOO_CLOSE") {
-        setStatusText(currentState === "TOO_CLOSE" ? "Leaning too close" : "Slight slouch detected", `Alert triggers after ${CFG.debounceSec}s continuous.`);
+        setStatusText(currentState === "TOO_CLOSE" ? "Leaning too close" : "Slight slouch detected", `Beep triggers after ${thresholds.durationSec}s continuous.`);
         wrap.style.display = "block";
-        const pct = Math.min(100, (poorPostureSec / CFG.debounceSec) * 100);
-        document.getElementById("bannerProgressLabel").textContent = "Debounce timer";
-        document.getElementById("bannerProgressValue").textContent = `${Math.floor(poorPostureSec)}s / ${CFG.debounceSec}s`;
+        const pct = Math.min(100, (poorPostureSec / thresholds.durationSec) * 100);
+        document.getElementById("bannerProgressLabel").textContent = "Alert timer";
+        document.getElementById("bannerProgressValue").textContent = `${Math.floor(poorPostureSec)}s / ${thresholds.durationSec}s`;
         document.getElementById("bannerProgressFill").style.width = `${pct}%`;
         document.getElementById("bannerProgressFill").style.background = currentState === "TOO_CLOSE" ? "#dc2626" : "#d97706";
         liveLabel = currentState.replace("_", " ");
         liveTimer = fmtClock(poorPostureSec);
-        liveHint = `Warning — alert in ${Math.max(0, Math.ceil(CFG.debounceSec - poorPostureSec))}s.`;
+        liveHint = `Warning — beep in ${Math.max(0, Math.ceil(thresholds.durationSec - poorPostureSec))}s.`;
       } else if (eyeBreakDue) {
         setStatusText("Eye break due (20-20-20)", "Look 20 ft away for 20 seconds to reset your 45-min timer.");
         liveLabel = "EYE BREAK"; liveTimer = "00:20"; liveHint = "20-20-20: rest your eyes briefly.";
@@ -1274,7 +1396,181 @@
       const totalS = st.hourly.reduce((a, h) => a + h.slouchCount, 0);
       const totalC = st.hourly.reduce((a, h) => a + h.closeCount, 0);
       document.getElementById("chartTotalsLabel").textContent = `${totalS} slouch · ${totalC} too close`;
+      renderThresholdsAndReport(st, totalS, totalC);
       renderChart(st.hourly);
+    }
+
+    function fmtPlainWords(sec) {
+      sec = Math.max(0, Math.round(sec || 0));
+      if (sec < 60) return `${sec} second${sec === 1 ? "" : "s"}`;
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      if (m < 60) {
+        return s > 0 ? `${m} min ${s} sec` : `${m} minute${m === 1 ? "" : "s"}`;
+      }
+      const h = Math.floor(m / 60);
+      const remM = m % 60;
+      return remM > 0 ? `${h} hr ${remM} min` : `${h} hour${h === 1 ? "" : "s"}`;
+    }
+
+    function formatHour12(h) {
+      const period = h >= 12 ? "PM" : "AM";
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return `${h12}:00 ${period}`;
+    }
+
+    function describeLiveBody() {
+      if (paused) return "Tracking is paused right now, so your current sitting position is not being measured.";
+      if (calibrating) return "Calibration is in progress — sit tall and look straight ahead for 3 seconds so we can learn your upright posture.";
+      if (mode === "idle" || !baseline) return "Once calibrated, this explains your screen distance, head height, and shoulder balance in simple terms.";
+      if (currentState === "AWAY" || !lastMetrics.shoulder_width) return "You appear to be away from the desk or out of the camera frame right now.";
+
+      const widthDiffPct = Math.round(((lastMetrics.shoulder_width - baseline.shoulder_width) / Math.max(baseline.shoulder_width, 1e-4)) * 100);
+      const earDropPct = Math.round(((baseline.ear_shoulder_ratio - lastMetrics.ear_shoulder_ratio) / Math.max(baseline.ear_shoulder_ratio, 1e-4)) * 100);
+      const tiltDelta = Math.abs(lastMetrics.shoulder_tilt_deg - baseline.shoulder_tilt_deg);
+
+      const distText = widthDiffPct > 22
+        ? `too close to the screen (${widthDiffPct}% closer than normal)`
+        : widthDiffPct > 10
+        ? `slightly closer than usual (${widthDiffPct}%)`
+        : "at a comfortable distance from the screen";
+
+      const headText = earDropPct > 18
+        ? `head dropped about ${earDropPct}% down (slouching)`
+        : earDropPct > 8
+        ? "head slightly lowered"
+        : "head upright";
+
+      const tiltText = tiltDelta > 10
+        ? `shoulders tilted ${tiltDelta.toFixed(0)}° off level`
+        : "shoulders level and balanced";
+
+      return `Right now you are ${distText}, with your ${headText} and your ${tiltText}.`;
+    }
+
+    function renderThresholdsAndReport(st, totalS, totalC) {
+      const totalEvents = totalS + totalC;
+      const durCrossed = poorPostureSec >= thresholds.durationSec;
+      const cntCrossed = totalEvents > thresholds.maxEvents;
+      const scrCrossed = st.active >= 10 && st.score < thresholds.minScorePct;
+
+      // Update threshold boxes
+      document.getElementById("threshBoxDuration").classList.toggle("crossed", durCrossed);
+      document.getElementById("threshDurationState").textContent = durCrossed
+        ? `Crossed! ${Math.floor(poorPostureSec)}s >= ${thresholds.durationSec}s limit`
+        : `Current: ${Math.floor(poorPostureSec)}s / limit ${thresholds.durationSec}s`;
+
+      document.getElementById("threshBoxCount").classList.toggle("crossed", cntCrossed);
+      document.getElementById("threshCountState").textContent = cntCrossed
+        ? `Crossed! ${totalEvents} events > ${thresholds.maxEvents} limit`
+        : `Today: ${totalEvents} / limit ${thresholds.maxEvents} events`;
+
+      document.getElementById("threshBoxScore").classList.toggle("crossed", scrCrossed);
+      document.getElementById("threshScoreState").textContent = scrCrossed
+        ? `Crossed! ${st.score.toFixed(0)}% < ${thresholds.minScorePct}% minimum`
+        : `Today: ${st.score.toFixed(0)}% (min ${thresholds.minScorePct}%)`;
+
+      const crossedList = [];
+      if (durCrossed) crossedList.push(`poor posture lasted ${Math.floor(poorPostureSec)}s (limit: ${thresholds.durationSec}s)`);
+      if (cntCrossed) crossedList.push(`${totalEvents} poor-posture events today (limit: ${thresholds.maxEvents})`);
+      if (scrCrossed) crossedList.push(`score fell to ${st.score.toFixed(0)}% (minimum: ${thresholds.minScorePct}%)`);
+
+      const pill = document.getElementById("thresholdOverallPill");
+      if (crossedList.length > 0) {
+        pill.className = "status-pill alert";
+        pill.textContent = `${crossedList.length} limit${crossedList.length > 1 ? "s" : ""} crossed`;
+      } else if (st.active > 0) {
+        pill.className = "status-pill";
+        pill.textContent = "All limits safe";
+      } else {
+        pill.className = "status-pill neutral";
+        pill.textContent = "Waiting for tracking";
+      }
+
+      // Plain-English Posture Report
+      const verdictPill = document.getElementById("reportVerdictPill");
+      const headlineEl = document.getElementById("reportHeadline");
+      const timeEl = document.getElementById("reportTimeText");
+      const bodyEl = document.getElementById("reportBodyText");
+      const alertEl = document.getElementById("reportAlertText");
+      const tipEl = document.getElementById("reportTipText");
+
+      let verdict = "No data yet";
+      let headline = "Start your camera or try Demo Mode to generate today's plain-English posture report.";
+      let timeText = "No desk time recorded yet today.";
+      let tipText = "Keep the top of your screen roughly at eye level and sit about an arm's length away.";
+
+      if (st.active >= 3) {
+        if (st.score >= 85) {
+          verdict = "Great";
+          verdictPill.className = "status-pill";
+          headline = `Great job today — you sat upright ${st.score.toFixed(0)}% of the time at your desk.`;
+        } else if (st.score >= thresholds.minScorePct) {
+          verdict = "Good";
+          verdictPill.className = "status-pill warn";
+          headline = `Pretty good posture (${st.score.toFixed(0)}%), with a few moments of slouching or leaning close.`;
+        } else {
+          verdict = "Needs Attention";
+          verdictPill.className = "status-pill alert";
+          headline = `Your posture needs attention — you stayed upright only ${st.score.toFixed(0)}% of your tracked time today.`;
+        }
+        timeText = `Out of ${fmtPlainWords(st.active)} tracked today, you sat upright for ${fmtPlainWords(st.good)} (${st.score.toFixed(0)}%), slouched for ${fmtPlainWords(st.slouch)}, and leaned too close for ${fmtPlainWords(st.tooClose)}.`;
+
+        if (eyeBreakDue) {
+          tipText = "You have been looking at the screen for 45 minutes straight. Look at something about 20 feet away for 20 seconds to relax your eyes.";
+        } else if (st.tooClose > st.slouch && st.tooClose > 5) {
+          tipText = "Leaning too close is your biggest habit today. Try pushing your chair back slightly or increasing screen text size to 125%.";
+        } else if (st.slouch > 5) {
+          tipText = "Slouching is your main habit today. Try raising your monitor slightly, resting your lower back against the chair, and keeping your chin level.";
+        } else {
+          tipText = "You are holding a very healthy posture rhythm. Keep taking a quick stretch and eye break every 45 minutes.";
+        }
+      } else {
+        verdictPill.className = "status-pill neutral";
+      }
+
+      // Peak hour in plain English
+      let busiestHour = -1, busiestCount = 0;
+      st.hourly.forEach((h, idx) => {
+        const c = h.slouchCount + h.closeCount;
+        if (c > busiestCount) {
+          busiestCount = c;
+          busiestHour = idx;
+        }
+      });
+
+      let alertText = "";
+      if (crossedList.length > 0) {
+        alertText = `Beep limit crossed right now: ${crossedList.join("; ")}.`;
+      } else if (lastThresholdBeepReason) {
+        alertText = `Last beep triggered because: ${lastThresholdBeepReason}. All limits are currently safe again.`;
+      } else {
+        alertText = "All beep thresholds are currently safe. No alerts triggered yet.";
+      }
+      if (busiestHour >= 0 && busiestCount > 0) {
+        alertText += ` Your busiest poor-posture hour was around ${formatHour12(busiestHour)} (${busiestCount} event${busiestCount === 1 ? "" : "s"}).`;
+      }
+
+      const bodyText = describeLiveBody();
+
+      verdictPill.textContent = verdict;
+      headlineEl.textContent = headline;
+      timeEl.textContent = timeText;
+      bodyEl.textContent = bodyText;
+      alertEl.textContent = alertText;
+      tipEl.textContent = tipText;
+
+      lastPlainReportText = [
+        `PostureGuard Daily Report (${new Date().toISOString().slice(0, 10)})`,
+        `Overall Rating: ${verdict} (${st.score.toFixed(0)}%)`,
+        headline,
+        ``,
+        `Time Summary: ${timeText}`,
+        `Current Position: ${bodyText}`,
+        `Alerts & Thresholds: ${alertText}`,
+        `Active Limits: Beep after ${thresholds.durationSec}s poor posture | Max ${thresholds.maxEvents} events/day | Min score ${thresholds.minScorePct}%`,
+        `Tip: ${tipText}`,
+      ].join("\n");
     }
 
     function toggleSnooze() {
@@ -1340,11 +1636,77 @@
     document.getElementById("clearDataBtn").addEventListener("click", () => {
       eventsToday = [];
       activeEpisode = null;
+      prevCountCrossed = false;
+      prevScoreCrossed = false;
+      lastThresholdBeepReason = "";
       saveEvents();
       renderUI();
     });
     document.getElementById("openLiveBtn").addEventListener("click", () => { unlockAudio(); setLiveMode(true); });
     document.getElementById("closeLiveBtn").addEventListener("click", () => setLiveMode(false));
+
+    function syncThresholdInputs() {
+      document.getElementById("threshDurationInput").value = thresholds.durationSec;
+      document.getElementById("threshCountInput").value = thresholds.maxEvents;
+      document.getElementById("threshScoreInput").value = thresholds.minScorePct;
+    }
+
+    function applyThresholdsFromInputs() {
+      unlockAudio();
+      const d = Math.min(120, Math.max(1, Number(document.getElementById("threshDurationInput").value) || DEFAULT_THRESHOLDS.durationSec));
+      const c = Math.min(100, Math.max(1, Number(document.getElementById("threshCountInput").value) || DEFAULT_THRESHOLDS.maxEvents));
+      const s = Math.min(99, Math.max(10, Number(document.getElementById("threshScoreInput").value) || DEFAULT_THRESHOLDS.minScorePct));
+      thresholds = { durationSec: Math.round(d), maxEvents: Math.round(c), minScorePct: Math.round(s) };
+      saveThresholds();
+
+      // Re-evaluate immediately so lowering a limit below the current value plays the beep right away
+      const snoozed = getSnoozeRemaining() > 0;
+      const stNow = computeStats();
+      const totalEventsNow = stNow.hourly.reduce((a, h) => a + h.slouchCount + h.closeCount, 0);
+      if (mode !== "idle" && !paused && !snoozed) {
+        if (poorPostureSec >= thresholds.durationSec && !prevAlertActive) {
+          alertActive = true;
+          prevAlertActive = true;
+          lastThresholdBeepReason = `Poor posture lasted ${Math.floor(poorPostureSec)}s (limit: ${thresholds.durationSec}s)`;
+          playChime("posture", { force: true });
+        } else if (totalEventsNow > thresholds.maxEvents && !prevCountCrossed) {
+          prevCountCrossed = true;
+          lastThresholdBeepReason = `Poor-posture count reached ${totalEventsNow} today (limit: ${thresholds.maxEvents})`;
+          playChime("posture", { force: true });
+        } else if (stNow.active >= 10 && stNow.score < thresholds.minScorePct && !prevScoreCrossed) {
+          prevScoreCrossed = true;
+          lastThresholdBeepReason = `Posture score dropped to ${stNow.score.toFixed(0)}% (minimum: ${thresholds.minScorePct}%)`;
+          playChime("posture", { force: true });
+        }
+      }
+      renderUI();
+    }
+
+    ["threshDurationInput", "threshCountInput", "threshScoreInput"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", applyThresholdsFromInputs);
+      document.getElementById(id).addEventListener("change", () => {
+        applyThresholdsFromInputs();
+        syncThresholdInputs();
+      });
+    });
+
+    document.getElementById("resetThresholdsBtn").addEventListener("click", () => {
+      thresholds = { ...DEFAULT_THRESHOLDS };
+      saveThresholds();
+      syncThresholdInputs();
+      renderUI();
+    });
+
+    document.getElementById("copyReportBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("copyReportBtn");
+      try {
+        await navigator.clipboard.writeText(lastPlainReportText || "No report generated yet.");
+        btn.textContent = "Copied!";
+        setTimeout(() => { btn.textContent = "Copy Report"; }, 1600);
+      } catch (_e) {
+        window.prompt("Copy your posture report:", lastPlainReportText);
+      }
+    });
 
     document.querySelectorAll("[data-sim]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1358,9 +1720,10 @@
       unlockAudio();
       if (demoState !== "SLOUCH" && demoState !== "TOO_CLOSE") demoState = "SLOUCH";
       currentState = demoState;
-      poorPostureSec = CFG.debounceSec;
+      poorPostureSec = thresholds.durationSec;
       alertActive = true;
       prevAlertActive = true;
+      lastThresholdBeepReason = `Poor posture lasted ${thresholds.durationSec}s (limit: ${thresholds.durationSec}s)`;
       playChime("posture", { force: true });
       stepStateMachine(demoState, 0.25, performance.now());
       renderUI();
@@ -1379,6 +1742,7 @@
     document.addEventListener("pointerdown", unlockAudio, { once: true });
 
     window.addEventListener("DOMContentLoaded", () => {
+      syncThresholdInputs();
       renderUI();
       if (new URLSearchParams(location.search).get("view") === "live") setLiveMode(true);
       setInterval(() => {
