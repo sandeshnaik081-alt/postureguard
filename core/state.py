@@ -132,6 +132,16 @@ class SharedState:
             self._debounce_sec = clamped
             return self._debounce_sec
 
+    def get_eye_break_interval_sec(self) -> float:
+        with self._lock:
+            return self._eye_break_interval_sec
+
+    def set_eye_break_interval_sec(self, seconds: float) -> float:
+        clamped = max(60.0, min(180.0 * 60.0, float(seconds)))
+        with self._lock:
+            self._eye_break_interval_sec = clamped
+            return self._eye_break_interval_sec
+
     def _snooze_remaining_locked(self) -> float:
         if self._snooze_until_monotonic is None:
             return 0.0

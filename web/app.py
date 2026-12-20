@@ -47,7 +47,7 @@ def create_app(
     @app.route("/")
     def dashboard() -> str:
         snap = shared_state.snapshot()
-        stats = database.get_dashboard_stats()
+        stats = database.get_dashboard_stats(away_reset_sec=config.away_reset_sec)
         return render_template(
             "dashboard.html",
             app_name=config.app_name,
@@ -74,7 +74,7 @@ def create_app(
 
     @app.route("/api/stats", methods=["GET"])
     def api_stats() -> Any:
-        stats = database.get_dashboard_stats()
+        stats = database.get_dashboard_stats(away_reset_sec=config.away_reset_sec)
         snap = shared_state.snapshot()
         # Use the real-time live streak when currently tracking GOOD so timer stays smooth
         if not snap["paused"] and snap["state"] == "GOOD":
@@ -134,7 +134,19 @@ def create_app(
             except (TypeError, ValueError):
                 sec = config.poor_posture_debounce_sec
             shared_state.set_debounce_sec(sec)
-        return jsonify({"ok": True, "debounce_sec": shared_state.get_debounce_sec()})
+        if "eye_break_minutes" in payload:
+            try:
+                mins = float(payload["eye_break_minutes"])
+            except (TypeError, ValueError):
+                mins = config.eye_break_interval_sec / 60.0
+            shared_state.set_eye_break_interval_sec(mins * 60.0)
+        return jsonify(
+            {
+                "ok": True,
+                "debounce_sec": shared_state.get_debounce_sec(),
+                "eye_break_minutes": round(shared_state.get_eye_break_interval_sec() / 60.0, 1),
+            }
+        )
 
     return app
 

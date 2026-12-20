@@ -418,7 +418,7 @@ class PostureVisionEngine:
                         poor_posture_sec += dt
                         good_streak_sec = 0.0
 
-                if screen_time_sec >= self.config.eye_break_interval_sec:
+                if screen_time_sec >= self.state.get_eye_break_interval_sec():
                     eye_break_due = True
 
                 snoozed = self.state.get_snooze_remaining_sec() > 0.0

@@ -347,16 +347,19 @@
       font-variant-numeric: tabular-nums;
     }
 
-    .threshold-card, .report-card { margin-bottom: 20px; }
-    .threshold-header, .report-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
-    .threshold-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-    .threshold-box { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 11px; padding: 12px 14px; }
+    .threshold-card, .screen-card, .report-card { margin-bottom: 20px; }
+    .threshold-header, .screen-header, .report-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .threshold-grid, .screen-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .threshold-box, .screen-stat { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 11px; padding: 12px 14px; }
     .threshold-box.crossed { background: #fef3f2; border-color: #fecdca; }
-    .threshold-label { font-size: 0.8rem; font-weight: 600; color: var(--text); margin-bottom: 6px; }
-    .threshold-input-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 0.82rem; color: var(--text-secondary); }
-    .threshold-input { width: 72px; padding: 6px 8px; border: 1px solid #d0d5dd; border-radius: 8px; font: inherit; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
-    .threshold-state { font-size: 0.76rem; color: var(--text-muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+    .threshold-label { font-size: 0.79rem; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+    .threshold-input-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.8rem; color: var(--text-secondary); }
+    .threshold-input { width: 68px; padding: 5px 7px; border: 1px solid #d0d5dd; border-radius: 8px; font: inherit; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+    .threshold-state { font-size: 0.75rem; color: var(--text-muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
     .threshold-box.crossed .threshold-state { color: #b42318; font-weight: 600; }
+    .screen-stat-label { font-size: 0.71rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+    .screen-stat-val { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; margin-top: 4px; line-height: 1.15; }
+    .screen-stat-sub { font-size: 0.76rem; color: var(--text-secondary); margin-top: 4px; font-variant-numeric: tabular-nums; }
     .status-pill { display: inline-flex; align-items: center; font-size: 0.76rem; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #ecfdf3; color: #027a48; border: 1px solid #abefc6; }
     .status-pill.warn { background: #fffaeb; color: #b54708; border-color: #fedf89; }
     .status-pill.alert { background: #fef3f2; color: #b42318; border-color: #fecdca; }
@@ -367,8 +370,11 @@
     .report-item-title { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 4px; }
     .report-item-text { font-size: 0.85rem; color: var(--text-secondary); margin: 0; line-height: 1.48; }
 
+    @media (max-width: 1020px) {
+      .threshold-grid, .screen-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
     @media (max-width: 860px) {
-      .kpi-grid, .meta-grid, .threshold-grid, .report-points { grid-template-columns: 1fr; }
+      .kpi-grid, .meta-grid, .threshold-grid, .screen-grid, .report-points { grid-template-columns: 1fr; }
       .container { padding: 20px 16px 36px; }
     }
   </style>
@@ -455,6 +461,15 @@
           </div>
           <div class="threshold-state" id="threshScoreState">Today: 100% (min 80%)</div>
         </div>
+        <div class="threshold-box" id="threshBoxScreen">
+          <div class="threshold-label">4. Continuous Screen Time</div>
+          <div class="threshold-input-row">
+            <span>Beep after</span>
+            <input class="threshold-input" id="threshScreenMinInput" type="number" min="1" max="180" step="1" value="{{ (initial_status.eye_break_interval_sec / 60) | int }}" />
+            <span>min without break</span>
+          </div>
+          <div class="threshold-state" id="threshScreenState">Session: 0m / limit {{ (initial_status.eye_break_interval_sec / 60) | int }}m</div>
+        </div>
       </div>
     </section>
 
@@ -501,6 +516,38 @@
         </div>
         <div class="kpi-sub" id="eyeBreakSub">20-20-20 rule — resets if away 20s+.</div>
       </article>
+    </section>
+
+    <section class="card screen-card" aria-label="Screen-Time Summary">
+      <div class="screen-header">
+        <div>
+          <span class="card-label" style="display:inline-flex;">Screen-Time Tracker</span>
+          <div class="subtitle">Tracks total daily screen time plus continuous stretches (resets session after 20s away)</div>
+        </div>
+        <span class="status-pill neutral" id="screenStatusPill">Waiting for tracking</span>
+      </div>
+      <div class="screen-grid">
+        <div class="screen-stat">
+          <div class="screen-stat-label">Total Screen Time Today</div>
+          <div class="screen-stat-val" id="screenTotalTodayVal">0m 00s</div>
+          <div class="screen-stat-sub">Never resets on short breaks</div>
+        </div>
+        <div class="screen-stat">
+          <div class="screen-stat-label">Current Stretch</div>
+          <div class="screen-stat-val" id="screenCurrentVal">0m 00s</div>
+          <div class="screen-stat-sub" id="screenCurrentSub">Break limit: 45 min</div>
+        </div>
+        <div class="screen-stat">
+          <div class="screen-stat-label">Longest Stretch Today</div>
+          <div class="screen-stat-val" id="screenLongestVal">0m 00s</div>
+          <div class="screen-stat-sub">Unbroken focus block</div>
+        </div>
+        <div class="screen-stat">
+          <div class="screen-stat-label">Breaks Taken Today</div>
+          <div class="screen-stat-val" id="screenBreaksVal">0</div>
+          <div class="screen-stat-sub">20s+ away resets session</div>
+        </div>
+      </div>
     </section>
 
     <section class="card report-card" aria-label="Plain-English Posture Report">
@@ -618,7 +665,7 @@
 
     let latestSnap = null;
     let latestStats = null;
-    let desktopThresholds = { durationSec: {{ initial_status.debounce_sec | int }}, maxEvents: 5, minScorePct: 80 };
+    let desktopThresholds = { durationSec: {{ initial_status.debounce_sec | int }}, maxEvents: 5, minScorePct: 80, screenLimitMin: {{ (initial_status.eye_break_interval_sec / 60) | int }} };
     try {
       const saved = JSON.parse(localStorage.getItem("postureguard_desktop_thresholds_v1") || "null");
       if (saved) desktopThresholds = { ...desktopThresholds, ...saved };
@@ -996,15 +1043,49 @@
         ? `Crossed! ${totalEvents} events > ${desktopThresholds.maxEvents} limit`
         : `Today: ${totalEvents} / limit ${desktopThresholds.maxEvents} events`;
 
+      const screenSec = Number(snap.screen_time_sec) || 0;
+      const totalScreenToday = Number(stats.total_screen_time_sec ?? stats.active_seconds) || 0;
+      const longestStretch = Math.max(Number(stats.longest_session_sec) || 0, screenSec);
+      const breaksTaken = Number(stats.breaks_taken) || 0;
+      const screenCrossed = Boolean(snap.eye_break_due) || screenSec >= desktopThresholds.screenLimitMin * 60;
+
       document.getElementById("threshBoxScore").classList.toggle("crossed", scrCrossed);
       document.getElementById("threshScoreState").textContent = scrCrossed
         ? `Crossed! ${score.toFixed(0)}% < ${desktopThresholds.minScorePct}% minimum`
         : `Today: ${score.toFixed(0)}% (min ${desktopThresholds.minScorePct}%)`;
 
+      document.getElementById("threshBoxScreen").classList.toggle("crossed", screenCrossed);
+      document.getElementById("threshScreenState").textContent = screenCrossed
+        ? `Crossed! ${Math.floor(screenSec / 60)}m >= ${desktopThresholds.screenLimitMin}m limit`
+        : `Session: ${fmtCompactMinutes(screenSec)} / limit ${desktopThresholds.screenLimitMin}m`;
+
+      document.getElementById("screenTotalTodayVal").textContent = fmtDuration(totalScreenToday);
+      document.getElementById("screenCurrentVal").textContent = fmtDuration(screenSec);
+      document.getElementById("screenCurrentSub").textContent = snap.eye_break_due
+        ? "Break due now (look away 20s)"
+        : `Break limit: ${desktopThresholds.screenLimitMin} min`;
+      document.getElementById("screenLongestVal").textContent = fmtDuration(longestStretch);
+      document.getElementById("screenBreaksVal").textContent = String(breaksTaken);
+      const sp = document.getElementById("screenStatusPill");
+      if (screenCrossed) {
+        sp.className = "status-pill alert";
+        sp.textContent = "Eye break due";
+      } else if (!snap.paused && snap.state && snap.state !== "AWAY") {
+        sp.className = "status-pill";
+        sp.textContent = "Session running";
+      } else if (snap.state === "AWAY" && !snap.paused) {
+        sp.className = "status-pill warn";
+        sp.textContent = `On break (${Math.floor(snap.away_duration_sec || 0)}s / ${snap.away_reset_sec || 20}s)`;
+      } else {
+        sp.className = "status-pill neutral";
+        sp.textContent = snap.paused ? "Paused" : "Waiting for tracking";
+      }
+
       const crossed = [];
       if (durCrossed) crossed.push(`poor posture lasted ${Math.floor(poorSec)}s (limit: ${desktopThresholds.durationSec}s)`);
       if (cntCrossed) crossed.push(`${totalEvents} poor-posture events today (limit: ${desktopThresholds.maxEvents})`);
       if (scrCrossed) crossed.push(`score fell to ${score.toFixed(0)}% (minimum: ${desktopThresholds.minScorePct}%)`);
+      if (screenCrossed) crossed.push(`continuous screen time hit ${desktopThresholds.screenLimitMin} min`);
 
       const pill = document.getElementById("thresholdOverallPill");
       if (crossed.length > 0) {
@@ -1027,11 +1108,11 @@
         if (score >= 85) { verdict = "Great"; vp.className = "status-pill"; headline = `Great job today — you sat upright ${score.toFixed(0)}% of the time at your desk.`; }
         else if (score >= desktopThresholds.minScorePct) { verdict = "Good"; vp.className = "status-pill warn"; headline = `Pretty good posture (${score.toFixed(0)}%), with a few moments of slouching or leaning close.`; }
         else { verdict = "Needs Attention"; vp.className = "status-pill alert"; headline = `Your posture needs attention — you stayed upright only ${score.toFixed(0)}% of your tracked time today.`; }
-        timeText = `Out of ${fmtPlainWords(active)} tracked today, you sat upright for ${fmtPlainWords(stats.good_seconds)} (${score.toFixed(0)}%), slouched for ${fmtPlainWords(stats.slouch_seconds)}, and leaned too close for ${fmtPlainWords(stats.too_close_seconds)}.`;
-        if (snap.eye_break_due) tipText = "You have been looking at the screen for 45 minutes straight. Look at something about 20 feet away for 20 seconds.";
+        timeText = `Total screen time today: ${fmtPlainWords(totalScreenToday)} (current stretch: ${fmtPlainWords(screenSec)}, longest: ${fmtPlainWords(longestStretch)}, ${breaksTaken} break${breaksTaken === 1 ? "" : "s"} taken). You sat upright for ${fmtPlainWords(stats.good_seconds)} (${score.toFixed(0)}%), slouched for ${fmtPlainWords(stats.slouch_seconds)}, and leaned too close for ${fmtPlainWords(stats.too_close_seconds)}.`;
+        if (snap.eye_break_due) tipText = `You have been looking at the screen for ${desktopThresholds.screenLimitMin} minutes straight. Look at something about 20 feet away for 20 seconds.`;
         else if (stats.too_close_seconds > stats.slouch_seconds && stats.too_close_seconds > 5) tipText = "Leaning too close is your biggest habit today. Try pushing your chair back slightly.";
         else if (stats.slouch_seconds > 5) tipText = "Slouching is your main habit today. Try raising your monitor slightly and keeping your chin level.";
-        else tipText = "You are holding a healthy posture rhythm. Keep taking a quick break every 45 minutes.";
+        else tipText = `You are holding a healthy posture rhythm. Keep taking a quick break every ${desktopThresholds.screenLimitMin} minutes.`;
       } else {
         vp.className = "status-pill neutral";
       }
@@ -1074,6 +1155,7 @@
         `Time Summary: ${timeText}`,
         `Current Position: ${bodyText}`,
         `Alerts & Thresholds: ${alertText}`,
+        `Active Limits: Beep after ${desktopThresholds.durationSec}s poor posture | Max ${desktopThresholds.maxEvents} events/day | Min score ${desktopThresholds.minScorePct}% | Eye break ${desktopThresholds.screenLimitMin}m`,
         `Tip: ${tipText}`,
       ].join("\n");
     }
@@ -1082,6 +1164,7 @@
       document.getElementById("threshDurationInput").value = desktopThresholds.durationSec;
       document.getElementById("threshCountInput").value = desktopThresholds.maxEvents;
       document.getElementById("threshScoreInput").value = desktopThresholds.minScorePct;
+      document.getElementById("threshScreenMinInput").value = desktopThresholds.screenLimitMin;
     }
 
     function saveDesktopThresholds() {
@@ -1090,20 +1173,21 @@
         durationSec: Math.round(Math.min(120, Math.max(1, Number(document.getElementById("threshDurationInput").value) || 15))),
         maxEvents: Math.round(Math.min(100, Math.max(1, Number(document.getElementById("threshCountInput").value) || 5))),
         minScorePct: Math.round(Math.min(99, Math.max(10, Number(document.getElementById("threshScoreInput").value) || 80))),
+        screenLimitMin: Math.round(Math.min(180, Math.max(1, Number(document.getElementById("threshScreenMinInput").value) || 45))),
       };
       try { localStorage.setItem("postureguard_desktop_thresholds_v1", JSON.stringify(desktopThresholds)); } catch (_e) {}
-      postJson("/api/thresholds", { debounce_sec: desktopThresholds.durationSec }).catch(() => {});
+      postJson("/api/thresholds", { debounce_sec: desktopThresholds.durationSec, eye_break_minutes: desktopThresholds.screenLimitMin }).catch(() => {});
       updateDesktopReportAndThresholds();
     }
 
-    ["threshDurationInput", "threshCountInput", "threshScoreInput"].forEach((id) => {
+    ["threshDurationInput", "threshCountInput", "threshScoreInput", "threshScreenMinInput"].forEach((id) => {
       document.getElementById(id).addEventListener("change", () => {
         saveDesktopThresholds();
         syncDesktopThresholdInputs();
       });
     });
     document.getElementById("resetThresholdsBtn").addEventListener("click", () => {
-      desktopThresholds = { durationSec: 15, maxEvents: 5, minScorePct: 80 };
+      desktopThresholds = { durationSec: 15, maxEvents: 5, minScorePct: 80, screenLimitMin: 45 };
       syncDesktopThresholdInputs();
       saveDesktopThresholds();
     });
@@ -1130,7 +1214,7 @@
       syncDesktopThresholdInputs();
       renderStatus({{ initial_status | tojson }});
       renderStats({{ initial_stats | tojson }});
-      postJson("/api/thresholds", { debounce_sec: desktopThresholds.durationSec }).catch(() => {});
+      postJson("/api/thresholds", { debounce_sec: desktopThresholds.durationSec, eye_break_minutes: desktopThresholds.screenLimitMin }).catch(() => {});
       setInterval(() => { refreshStatus().then(updateDesktopReportAndThresholds); }, 1000);
       setInterval(refreshStats, 5000);
     });

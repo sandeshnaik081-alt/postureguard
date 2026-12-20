@@ -181,11 +181,63 @@ class PostureDatabase:
                     hours[h]["too_close_seconds"] = round(float(row["total_sec"]), 1)
         return hours
 
-    def get_dashboard_stats(self, target_date: Optional[date] = None) -> dict[str, Any]:
+    def get_screen_time_summary(
+        self,
+        target_date: Optional[date] = None,
+        away_reset_sec: float = 20.0,
+    ) -> dict[str, Any]:
+        """
+        Compute daily screen-time metrics from ordered events:
+        - total_screen_time_sec: sum of GOOD + SLOUCH + TOO_CLOSE duration
+        - breaks_taken: number of AWAY episodes lasting >= away_reset_sec after active screen time
+        - longest_session_sec: longest uninterrupted stretch between qualifying AWAY breaks
+        """
+        start, end = self._day_bounds(target_date)
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT state, duration_seconds
+                FROM posture_events
+                WHERE timestamp BETWEEN ? AND ?
+                ORDER BY id ASC;
+                """,
+                (start, end),
+            ).fetchall()
+
+        total_screen_time = 0.0
+        current_stretch = 0.0
+        longest_stretch = 0.0
+        breaks_taken = 0
+
+        for row in rows:
+            st = row["state"]
+            dur = max(0.0, float(row["duration_seconds"]))
+            if st in ("GOOD", "SLOUCH", "TOO_CLOSE"):
+                total_screen_time += dur
+                current_stretch += dur
+                if current_stretch > longest_stretch:
+                    longest_stretch = current_stretch
+            elif st == "AWAY" and dur >= away_reset_sec:
+                if current_stretch >= 5.0:
+                    breaks_taken += 1
+                current_stretch = 0.0
+
+        return {
+            "total_screen_time_sec": round(total_screen_time, 1),
+            "longest_session_sec": round(longest_stretch, 1),
+            "breaks_taken": breaks_taken,
+        }
+
+    def get_dashboard_stats(
+        self,
+        target_date: Optional[date] = None,
+        away_reset_sec: float = 20.0,
+    ) -> dict[str, Any]:
         """Convenience aggregate query for the Flask dashboard API."""
         score = self.get_daily_posture_score(target_date)
         streak = self.get_current_good_streak(target_date)
         hourly = self.get_hourly_breakdown(target_date)
+        screen = self.get_screen_time_summary(target_date, away_reset_sec=away_reset_sec)
         total_slouch_events = sum(h["slouch_count"] for h in hourly)
         total_too_close_events = sum(h["too_close_count"] for h in hourly)
         return {
@@ -195,6 +247,9 @@ class PostureDatabase:
             "slouch_seconds": score["slouch_seconds"],
             "too_close_seconds": score["too_close_seconds"],
             "active_seconds": score["active_seconds"],
+            "total_screen_time_sec": screen["total_screen_time_sec"],
+            "longest_session_sec": screen["longest_session_sec"],
+            "breaks_taken": screen["breaks_taken"],
             "current_streak_sec": streak,
             "total_slouch_events": total_slouch_events,
             "total_too_close_events": total_too_close_events,
